@@ -221,3 +221,61 @@ def test_build_stats_summary_low_achievement():
     from dashboard.server import build_stats_summary
     text = build_stats_summary(active_days=2, total_days=7, achieve_rate=30)
     assert "출석 독려가 필요합니다" in text
+
+
+def test_patient_chat_returns_llm_reply_and_logs_conversation(client, monkeypatch):
+    c, store_path = client
+    from dashboard.data_store import load_store
+
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    monkeypatch.setattr(
+        "dashboard.server.generate_reply",
+        lambda system_prompt, message: "화이팅입니다! 오늘도 잘 하셨어요.",
+    )
+
+    resp = c.post(
+        "/api/chat",
+        data=json.dumps({"message": "오늘 스쿼트 힘들어요"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.get_json() == {"reply": "화이팅입니다! 오늘도 잘 하셨어요."}
+
+    store = load_store(store_path)
+    assert len(store["chat_logs"]) == 2
+    assert store["chat_logs"][0]["role"] == "user"
+    assert store["chat_logs"][0]["message"] == "오늘 스쿼트 힘들어요"
+    assert store["chat_logs"][0]["patient_id"] == "p1"
+    assert store["chat_logs"][1]["role"] == "bot"
+    assert store["chat_logs"][1]["message"] == "화이팅입니다! 오늘도 잘 하셨어요."
+
+
+def test_patient_chat_forbidden_for_non_patient(client):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": ["p1"],
+        }
+
+    resp = c.post(
+        "/api/chat",
+        data=json.dumps({"message": "hi"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 403
+
+
+def test_patient_chat_forbidden_when_not_logged_in(client):
+    c, _ = client
+    resp = c.post(
+        "/api/chat",
+        data=json.dumps({"message": "hi"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 403

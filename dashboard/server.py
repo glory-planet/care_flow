@@ -8,6 +8,7 @@ from flask import Flask, jsonify, request, redirect, send_file, send_from_direct
 
 from dashboard.data_store import (
     DEFAULT_STORE_PATH,
+    append_chat_log,
     authenticate_user,
     get_patient,
     get_patient_assignments,
@@ -17,6 +18,7 @@ from dashboard.data_store import (
     save_assignments,
     save_patient_assignments,
 )
+from dashboard.llm_client import generate_reply
 
 DEMO_PIN = "1234"
 PATIENT_NAME = "홍은결"
@@ -241,6 +243,53 @@ def get_patient_sessions_api(patient_id):
         for s in sessions
     ]
     return jsonify(result)
+
+
+PATIENT_CHAT_SYSTEM_PROMPT = (
+    "당신은 재활 운동 앱 'Care Flow'의 컴패니언 캐릭터 '새싹이'입니다. "
+    "환자를 따뜻하고 다정하게 격려하는 말투로 짧게 대답하세요. "
+    "의학적 진단이나 처방은 하지 말고, 통증을 호소하면 주치의에게 전달하겠다고 안내하세요."
+)
+
+
+def _build_patient_chat_context(patient_id):
+    sessions = get_patient_sessions(STORE_PATH, patient_id)
+    cutoff = (date.today() - timedelta(days=30)).isoformat()
+    recent = [s for s in sessions if s.get("ended_at", "") >= cutoff]
+    if not recent:
+        return "최근 30일 운동 기록: 없음"
+    lines = [
+        f"- {s.get('ended_at', '')[:10]} "
+        f"{EXERCISE_NAMES.get(s['exercise_key'], s['exercise_key'])} "
+        f"{'목표 달성' if s.get('target_reached') else '목표 미달성'}"
+        for s in recent
+    ]
+    return "최근 30일 운동 기록:\n" + "\n".join(lines)
+
+
+@app.route("/api/chat", methods=["POST"])
+def patient_chat():
+    user = session.get("user")
+    if not user or user["role"] != "patient":
+        return jsonify({"error": "forbidden"}), 403
+
+    message = request.get_json()["message"]
+    patient_id = user["patient_id"]
+
+    append_chat_log(STORE_PATH, {
+        "patient_id": patient_id, "channel": "web", "role": "user",
+        "message": message, "timestamp": datetime.now().isoformat(),
+    })
+
+    context = _build_patient_chat_context(patient_id)
+    reply = generate_reply(f"{PATIENT_CHAT_SYSTEM_PROMPT}\n\n{context}", message)
+
+    append_chat_log(STORE_PATH, {
+        "patient_id": patient_id, "channel": "web", "role": "bot",
+        "message": reply, "timestamp": datetime.now().isoformat(),
+    })
+
+    return jsonify({"reply": reply})
 
 
 def build_stats_summary(active_days, total_days, achieve_rate):
