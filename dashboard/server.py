@@ -273,7 +273,10 @@ def patient_chat():
     if not user or user["role"] != "patient":
         return jsonify({"error": "forbidden"}), 403
 
-    message = request.get_json()["message"]
+    message = (request.get_json(silent=True) or {}).get("message", "").strip()
+    if not message:
+        return jsonify({"error": "message is required"}), 400
+
     patient_id = user["patient_id"]
 
     append_chat_log(STORE_PATH, {

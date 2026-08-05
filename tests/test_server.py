@@ -279,3 +279,29 @@ def test_patient_chat_forbidden_when_not_logged_in(client):
         content_type="application/json",
     )
     assert resp.status_code == 403
+
+
+def test_patient_chat_returns_400_when_message_missing(client):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    resp = c.post("/api/chat", data=json.dumps({}), content_type="application/json")
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "message is required"}
+
+
+def test_patient_chat_returns_400_when_message_empty(client):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    resp = c.post("/api/chat", data=json.dumps({"message": ""}), content_type="application/json")
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "message is required"}
