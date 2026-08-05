@@ -272,6 +272,12 @@ def get_patient_stats(patient_id):
     week_total, week_achieved = count_for_range(week_start, today)
     month_total, month_achieved = count_for_range(month_start, today)
 
+    rolling_start = today - timedelta(days=6)
+    active_days = len({
+        s.get("ended_at", "")[:10] for s in sessions
+        if rolling_start.isoformat() <= s.get("ended_at", "")[:10] <= today.isoformat()
+    })
+
     # 캘린더용: 세션이 있는 날짜 목록과 해당 날짜의 달성 여부
     session_dates = {}
     for s in sessions:
@@ -294,6 +300,11 @@ def get_patient_stats(patient_id):
             "rate": round(month_achieved / month_total * 100) if month_total > 0 else 0,
         },
         "session_dates": session_dates,
+        "attendance": {
+            "active_days": active_days,
+            "total_days": 7,
+            "rate": round(active_days / 7 * 100),
+        },
     })
 
 

@@ -144,3 +144,28 @@ def test_stretch_reminder_stop_terminates_running_process(client, monkeypatch):
 
         status_resp = c.get("/api/stretch-reminder/status")
         assert status_resp.get_json() == {"running": False}
+
+
+def test_patient_stats_includes_attendance_rate(client):
+    c, store_path = client
+    from dashboard.data_store import save_patient_assignments
+
+    save_patient_assignments(store_path, "p1", [{"exercise_key": "1", "target_reps": 12}])
+    append_session(store_path, {
+        "session_id": "a", "exercise_key": "1", "patient_id": "p1",
+        "ended_at": "2026-08-04T09:00:00", "target_reached": True,
+    })
+    append_session(store_path, {
+        "session_id": "b", "exercise_key": "1", "patient_id": "p1",
+        "ended_at": "2026-08-03T09:00:00", "target_reached": False,
+    })
+
+    with patch("dashboard.server.date") as mock_date:
+        mock_date.today.return_value = __import__("datetime").date(2026, 8, 5)
+        mock_date.side_effect = lambda *a, **kw: __import__("datetime").date(*a, **kw)
+        resp = c.get("/api/patients/p1/stats")
+
+    body = resp.get_json()
+    assert body["attendance"]["active_days"] == 2
+    assert body["attendance"]["total_days"] == 7
+    assert body["attendance"]["rate"] == round(2 / 7 * 100)
