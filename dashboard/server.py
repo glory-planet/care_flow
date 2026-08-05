@@ -243,6 +243,20 @@ def get_patient_sessions_api(patient_id):
     return jsonify(result)
 
 
+def build_stats_summary(active_days, total_days, achieve_rate):
+    """주간 통계 요약 문장을 생성한다."""
+    attend_rate = round(active_days / total_days * 100) if total_days > 0 else 0
+    tail = (
+        "목표 달성이 우수합니다." if achieve_rate >= 80 else
+        "꾸준히 참여하고 있으나 목표 미달성이 확인됩니다." if achieve_rate >= 50 else
+        "출석 독려가 필요합니다."
+    )
+    return (
+        f"이번 주 출석률 {attend_rate}%({active_days}/{total_days}일). "
+        f"배정 운동 달성률은 {achieve_rate}%입니다. {tail}"
+    )
+
+
 @app.route("/api/patients/<patient_id>/stats", methods=["GET"])
 def get_patient_stats(patient_id):
     """주간/월간 달성률을 반환한다."""
@@ -288,11 +302,13 @@ def get_patient_stats(patient_id):
         if s.get("target_reached"):
             session_dates[d]["reached"] += 1
 
+    week_rate = round(week_achieved / week_total * 100) if week_total > 0 else 0
+
     return jsonify({
         "weekly": {
             "total": week_total,
             "achieved": week_achieved,
-            "rate": round(week_achieved / week_total * 100) if week_total > 0 else 0,
+            "rate": week_rate,
         },
         "monthly": {
             "total": month_total,
@@ -305,6 +321,7 @@ def get_patient_stats(patient_id):
             "total_days": 7,
             "rate": round(active_days / 7 * 100),
         },
+        "summary": build_stats_summary(active_days, 7, week_rate),
     })
 
 

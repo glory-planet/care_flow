@@ -169,3 +169,16 @@ def test_patient_stats_includes_attendance_rate(client):
     assert body["attendance"]["active_days"] == 2
     assert body["attendance"]["total_days"] == 7
     assert body["attendance"]["rate"] == round(2 / 7 * 100)
+
+
+def test_build_stats_summary_high_achievement():
+    from dashboard.server import build_stats_summary
+    text = build_stats_summary(active_days=6, total_days=7, achieve_rate=90)
+    assert "출석률 86%" in text
+    assert "목표 달성이 우수합니다" in text
+
+
+def test_build_stats_summary_low_achievement():
+    from dashboard.server import build_stats_summary
+    text = build_stats_summary(active_days=2, total_days=7, achieve_rate=30)
+    assert "출석 독려가 필요합니다" in text
