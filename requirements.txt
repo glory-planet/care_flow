@@ -3,3 +3,5 @@ mediapipe
 numpy
 pytest
 flask
+groq
+python-dotenv
