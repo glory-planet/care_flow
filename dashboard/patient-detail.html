@@ -379,6 +379,7 @@ const patientId = window.location.pathname.split('/').pop();
 let patientInfo = null;
 let allSessions = [];
 let assignments = [];
+let patientStats = {};
 
 // --- Init ---
 async function init() {
@@ -397,12 +398,14 @@ async function init() {
     `${patientInfo.diagnosis || ''} · 치료 시작 ${regDate} · ${patientId}`;
 
   // Load sessions & assignments
-  const [sessRes, assignRes] = await Promise.all([
+  const [sessRes, assignRes, statsRes] = await Promise.all([
     fetch(`/api/patients/${patientId}/sessions`),
     fetch(`/api/patients/${patientId}/assignments`),
+    fetch(`/api/patients/${patientId}/stats`),
   ]);
   allSessions = await sessRes.json();
   assignments = await assignRes.json();
+  patientStats = await statsRes.json();
 
   renderSummaryTab();
   renderHistoryTab();
@@ -465,26 +468,8 @@ function renderSummaryTab() {
     bodyRow.appendChild(td);
   });
 
-  // AI Summary (출석률 및 달성률)
-  const totalDays = 7;
-  let activeDays = 0, totalReached = 0, totalPossible = totalAssigned * totalDays;
-  days.forEach(d => {
-    const dayStr = d.toISOString().slice(0, 10);
-    const daySessions = allSessions.filter(s => (s.ended_at || '').startsWith(dayStr));
-    const reached = new Set(daySessions.filter(s => s.target_reached).map(s => s.exercise_key));
-    const count = [...reached].filter(k => assignedKeys.has(k)).length;
-    if (daySessions.length > 0) activeDays++;
-    totalReached += count;
-  });
-  const attendRate = Math.round(activeDays / totalDays * 100);
-  const achieveRate = totalPossible > 0 ? Math.round(totalReached / totalPossible * 100) : 0;
-
-  document.getElementById('ai-summary').textContent =
-    `이번 주 출석률 ${attendRate}%(${activeDays}/${totalDays}일), 지난주(${achieveRate > 50 ? '비슷' : '하락'}) 대비 크게 ${achieveRate > 50 ? '감소했습니다' : '감소했습니다'}. ` +
-    `배정 운동 달성률은 ${achieveRate}%입니다. ` +
-    (achieveRate >= 80 ? '목표 달성이 우수합니다.' :
-     achieveRate >= 50 ? '꾸준히 참여하고 있으나 목표 미달성이 확인됩니다.' :
-     '출석 독려가 필요합니다.');
+  // AI Summary (서버에서 계산된 출석률/요약 사용)
+  document.getElementById('ai-summary').textContent = patientStats.summary || '';
 
   // Chatbot summary placeholder + 문진 요약
   document.getElementById('chatbot-summary').innerHTML =
