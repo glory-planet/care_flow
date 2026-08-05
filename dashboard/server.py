@@ -295,6 +295,70 @@ def patient_chat():
     return jsonify({"reply": reply})
 
 
+DOCTOR_CHAT_SYSTEM_PROMPT = (
+    "당신은 재활 운동 앱 'Care Flow'의 주치의용 AI 어시스턴트입니다. "
+    "아래 제공된 환자 데이터만 근거로 간결하고 사실 기반으로 답변하세요. "
+    "데이터에 없는 내용은 추측하지 말고 모른다고 답하세요."
+)
+
+
+def _summarize_patient_for_doctor_chat(store, patient_id, week_start, today):
+    patient = next((p for p in store["patients"] if p["id"] == patient_id), None)
+    if patient is None:
+        return None
+    sessions_all = [s for s in store["sessions"] if s.get("patient_id") == patient_id]
+    recent = [s for s in sessions_all if s.get("ended_at", "")[:10] >= week_start.isoformat()]
+    reached = sum(1 for s in recent if s.get("target_reached"))
+    return (
+        f"- {patient['name']} (id={patient_id}, {patient.get('diagnosis', '')}): "
+        f"최근 7일 세션 {len(recent)}건, 목표 달성 {reached}건"
+    )
+
+
+def _build_doctor_chat_context(patient_ids, target_patient_id):
+    store = load_store(STORE_PATH)
+    today = date.today()
+    week_start = today - timedelta(days=6)
+
+    if target_patient_id:
+        line = _summarize_patient_for_doctor_chat(store, target_patient_id, week_start, today)
+        if line is None:
+            return None
+        return f"환자 정보:\n{line}"
+
+    lines = [
+        _summarize_patient_for_doctor_chat(store, pid, week_start, today)
+        for pid in patient_ids
+    ]
+    lines = [l for l in lines if l is not None]
+    return "담당 환자 전체 요약:\n" + ("\n".join(lines) if lines else "담당 환자 없음")
+
+
+@app.route("/api/doctor/chat", methods=["POST"])
+def doctor_chat():
+    user = session.get("user")
+    if not user or user["role"] != "doctor":
+        return jsonify({"error": "forbidden"}), 403
+
+    data = request.get_json(silent=True) or {}
+    message = data.get("message", "").strip()
+    target_patient_id = data.get("patient_id")
+    if not message:
+        return jsonify({"error": "message is required"}), 400
+
+    patient_ids = user.get("patient_ids") or []
+
+    if target_patient_id and target_patient_id not in patient_ids:
+        return jsonify({"error": "forbidden"}), 403
+
+    context = _build_doctor_chat_context(patient_ids, target_patient_id)
+    if context is None:
+        return jsonify({"error": "patient not found"}), 404
+
+    reply = generate_reply(f"{DOCTOR_CHAT_SYSTEM_PROMPT}\n\n{context}", message)
+    return jsonify({"reply": reply})
+
+
 def build_stats_summary(active_days, total_days, achieve_rate):
     """주간 통계 요약 문장을 생성한다."""
     attend_rate = round(active_days / total_days * 100) if total_days > 0 else 0

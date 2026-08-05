@@ -305,3 +305,121 @@ def test_patient_chat_returns_400_when_message_empty(client):
     resp = c.post("/api/chat", data=json.dumps({"message": ""}), content_type="application/json")
     assert resp.status_code == 400
     assert resp.get_json() == {"error": "message is required"}
+
+
+def _seed_patients(store_path, patients):
+    import json as _json
+    with open(store_path, "r", encoding="utf-8") as f:
+        store = _json.load(f)
+    store["patients"] = patients
+    with open(store_path, "w", encoding="utf-8") as f:
+        _json.dump(store, f, ensure_ascii=False)
+
+
+def test_doctor_chat_with_patient_id_scopes_context_to_that_patient(client, monkeypatch):
+    c, store_path = client
+    save_assignments(store_path, [])  # ensures store.json file exists on disk
+    _seed_patients(store_path, [{"id": "p1", "name": "홍은결", "diagnosis": "무릎 재활"}])
+
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": ["p1"],
+        }
+
+    captured = {}
+
+    def fake_generate_reply(system_prompt, message):
+        captured["system_prompt"] = system_prompt
+        return "이 환자는 최근 잘 하고 있습니다."
+
+    monkeypatch.setattr("dashboard.server.generate_reply", fake_generate_reply)
+
+    resp = c.post(
+        "/api/doctor/chat",
+        data=json.dumps({"message": "이 환자 어때요?", "patient_id": "p1"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.get_json() == {"reply": "이 환자는 최근 잘 하고 있습니다."}
+    assert "홍은결" in captured["system_prompt"]
+
+
+def test_doctor_chat_rejects_patient_not_assigned_to_this_doctor(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _seed_patients(store_path, [{"id": "p1", "name": "홍은결"}])
+
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": ["p1"],
+        }
+
+    resp = c.post(
+        "/api/doctor/chat",
+        data=json.dumps({"message": "hi", "patient_id": "p999"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 403
+
+
+def test_doctor_chat_without_patient_id_summarizes_all_assigned_patients(client, monkeypatch):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _seed_patients(store_path, [
+        {"id": "p1", "name": "홍은결"},
+        {"id": "p2", "name": "김민지"},
+    ])
+
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": ["p1", "p2"],
+        }
+
+    captured = {}
+
+    def fake_generate_reply(system_prompt, message):
+        captured["system_prompt"] = system_prompt
+        return "두 분 모두 최근 출석은 양호합니다."
+
+    monkeypatch.setattr("dashboard.server.generate_reply", fake_generate_reply)
+
+    resp = c.post(
+        "/api/doctor/chat",
+        data=json.dumps({"message": "요즘 환자들 어때요?"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert "홍은결" in captured["system_prompt"]
+    assert "김민지" in captured["system_prompt"]
+
+
+def test_doctor_chat_forbidden_for_non_doctor(client):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    resp = c.post(
+        "/api/doctor/chat",
+        data=json.dumps({"message": "hi"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 403
+
+
+def test_doctor_chat_returns_400_when_message_missing(client):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": ["p1"],
+        }
+
+    resp = c.post("/api/doctor/chat", data=json.dumps({}), content_type="application/json")
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "message is required"}
