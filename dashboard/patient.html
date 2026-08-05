@@ -571,23 +571,23 @@ fab.addEventListener('click', () => {
 sendBtn.addEventListener('click', sendMessage);
 inputField.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
 
-function sendMessage() {
+async function sendMessage() {
   const text = inputField.value.trim();
   if (!text) return;
   appendMsg('user', text);
   inputField.value = '';
 
-  // 간단한 데모 응답
-  setTimeout(() => {
-    const responses = [
-      '좋아요! 꾸준히 하시는 모습이 멋져요 💪',
-      '오늘도 수고하셨어요. 통증이 있으면 말씀해 주세요.',
-      '내일도 함께 운동해요! 화이팅!',
-      '혹시 불편한 부위가 있으시면 주치의에게 전달해 드릴게요.',
-    ];
-    const reply = responses[Math.floor(Math.random() * responses.length)];
-    appendMsg('bot', reply);
-  }, 800);
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    });
+    const data = await res.json();
+    appendMsg('bot', data.reply || '죄송해요, 지금은 답변할 수 없어요.');
+  } catch (err) {
+    appendMsg('bot', '죄송해요, 지금은 답변할 수 없어요.');
+  }
 }
 
 function appendMsg(role, text) {
