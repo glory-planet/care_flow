@@ -274,6 +274,8 @@
     appendMsg('user', text);
     inputField.value = '';
 
+    sendBtn.disabled = true;
+    inputField.disabled = true;
     try {
       const res = await fetch('/api/doctor/chat', {
         method: 'POST',
@@ -284,6 +286,10 @@
       appendMsg('bot', data.reply || '죄송합니다, 지금은 답변할 수 없습니다.');
     } catch (err) {
       appendMsg('bot', '죄송합니다, 지금은 답변할 수 없습니다.');
+    } finally {
+      sendBtn.disabled = false;
+      inputField.disabled = false;
+      inputField.focus();
     }
   }
 

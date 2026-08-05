@@ -577,6 +577,8 @@ async function sendMessage() {
   appendMsg('user', text);
   inputField.value = '';
 
+  sendBtn.disabled = true;
+  inputField.disabled = true;
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
@@ -587,6 +589,10 @@ async function sendMessage() {
     appendMsg('bot', data.reply || '죄송해요, 지금은 답변할 수 없어요.');
   } catch (err) {
     appendMsg('bot', '죄송해요, 지금은 답변할 수 없어요.');
+  } finally {
+    sendBtn.disabled = false;
+    inputField.disabled = false;
+    inputField.focus();
   }
 }
 

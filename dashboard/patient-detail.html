@@ -473,6 +473,7 @@ function renderSummaryTab() {
 
   // Chatbot summary placeholder + 문진 요약
   document.getElementById('chatbot-summary').innerHTML =
+    '<strong style="color:#8b4a3a;">[데모 데이터] </strong>' +
     '챗봇 대화에서 이번 주 통증이 2회 언급되었습니다. 전반적으로 컨디션 양호하나 어깨 부위 불편감을 호소했습니다.' +
     '<br><br><strong style="color:#354024;">📋 주간 문진 요약</strong><br>' +
     '• 통증 수준: 평균 3.2/10 (전주 대비 -0.5 감소)<br>' +
@@ -676,13 +677,13 @@ let chatlogDate = new Date();
 
 function renderChatlogTab() {
   const timeline = document.getElementById('chatlog-timeline');
-  timeline.innerHTML = '';
+  timeline.innerHTML = '<p style="font-size:0.78rem;font-weight:700;color:#8b4a3a;margin-bottom:12px;">[데모 데이터] 아래 챗봇 대화 기록은 실제 대화가 아닌 예시입니다.</p>';
 
   const today = new Date();
   const entries = generateDemoChatlogEntries(today);
 
   if (entries.length === 0) {
-    timeline.innerHTML = '<p class="chatlog-empty">최근 7일간 챗봇 대화 기록이 없습니다.</p>';
+    timeline.innerHTML += '<p class="chatlog-empty">최근 7일간 챗봇 대화 기록이 없습니다.</p>';
     return;
   }
 
@@ -1009,6 +1010,8 @@ init();
     appendMsg('user', text);
     inputField.value = '';
 
+    sendBtn.disabled = true;
+    inputField.disabled = true;
     try {
       const res = await fetch('/api/doctor/chat', {
         method: 'POST',
@@ -1019,6 +1022,10 @@ init();
       appendMsg('bot', data.reply || '죄송합니다, 지금은 답변할 수 없습니다.');
     } catch (err) {
       appendMsg('bot', '죄송합니다, 지금은 답변할 수 없습니다.');
+    } finally {
+      sendBtn.disabled = false;
+      inputField.disabled = false;
+      inputField.focus();
     }
   }
 
