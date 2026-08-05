@@ -169,12 +169,51 @@ def test_patient_stats_includes_attendance_rate(client):
     assert body["attendance"]["active_days"] == 2
     assert body["attendance"]["total_days"] == 7
     assert body["attendance"]["rate"] == round(2 / 7 * 100)
+    assert "summary" in body
+
+
+def test_patient_stats_summary_uses_rolling_week_not_calendar_week(client):
+    """summary must reflect the rolling 7-day achievement rate, not the
+    calendar-week rate — regression test for the doctor-dashboard /
+    patient-detail-page disagreement bug."""
+    c, store_path = client
+    from dashboard.data_store import save_patient_assignments
+
+    save_patient_assignments(store_path, "p1", [{"exercise_key": "1", "target_reps": 12}])
+    # Both sessions fall in the rolling 7-day window (2026-07-30..2026-08-05)
+    # but BEFORE the calendar week start (Monday 2026-08-03), so the
+    # calendar-week achievement rate is 0% while the rolling rate is not.
+    append_session(store_path, {
+        "session_id": "a", "exercise_key": "1", "patient_id": "p1",
+        "ended_at": "2026-07-30T09:00:00", "target_reached": True,
+    })
+    append_session(store_path, {
+        "session_id": "b", "exercise_key": "1", "patient_id": "p1",
+        "ended_at": "2026-07-31T09:00:00", "target_reached": False,
+    })
+
+    with patch("dashboard.server.date") as mock_date:
+        mock_date.today.return_value = __import__("datetime").date(2026, 8, 5)
+        mock_date.side_effect = lambda *a, **kw: __import__("datetime").date(*a, **kw)
+        resp = c.get("/api/patients/p1/stats")
+
+    body = resp.get_json()
+    # Calendar week (Mon 08-03 .. Wed 08-05) has no sessions at all.
+    assert body["weekly"]["rate"] == 0
+    # Rolling 7-day window (07-30 .. 08-05) has 1 achieved day out of 7.
+    assert body["attendance"]["achieve_rate"] == round(1 / 7 * 100)
+
+    assert "summary" in body
+    summary = body["summary"]
+    # Summary must use the rolling rate (14%), not the calendar-week rate (0%).
+    assert "배정 운동 달성률은 14%" in summary
+    assert "배정 운동 달성률은 0%" not in summary
 
 
 def test_build_stats_summary_high_achievement():
     from dashboard.server import build_stats_summary
     text = build_stats_summary(active_days=6, total_days=7, achieve_rate=90)
-    assert "출석률 86%" in text
+    assert "최근 7일 출석률 86%" in text
     assert "목표 달성이 우수합니다" in text
 
 

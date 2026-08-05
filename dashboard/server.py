@@ -252,8 +252,8 @@ def build_stats_summary(active_days, total_days, achieve_rate):
         "출석 독려가 필요합니다."
     )
     return (
-        f"이번 주 출석률 {attend_rate}%({active_days}/{total_days}일). "
-        f"배정 운동 달성률은 {achieve_rate}%입니다. {tail}"
+        f"최근 7일 출석률 {attend_rate}%({active_days}/{total_days}일). "
+        f"최근 7일 배정 운동 달성률은 {achieve_rate}%입니다. {tail}"
     )
 
 
@@ -291,6 +291,8 @@ def get_patient_stats(patient_id):
         s.get("ended_at", "")[:10] for s in sessions
         if rolling_start.isoformat() <= s.get("ended_at", "")[:10] <= today.isoformat()
     })
+    rolling_total, rolling_achieved = count_for_range(rolling_start, today)
+    rolling_rate = round(rolling_achieved / rolling_total * 100) if rolling_total > 0 else 0
 
     # 캘린더용: 세션이 있는 날짜 목록과 해당 날짜의 달성 여부
     session_dates = {}
@@ -320,8 +322,9 @@ def get_patient_stats(patient_id):
             "active_days": active_days,
             "total_days": 7,
             "rate": round(active_days / 7 * 100),
+            "achieve_rate": rolling_rate,
         },
-        "summary": build_stats_summary(active_days, 7, week_rate),
+        "summary": build_stats_summary(active_days, 7, rolling_rate),
     })
 
 
