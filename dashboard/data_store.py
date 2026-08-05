@@ -16,17 +16,18 @@ def authenticate_user(path, username, password):
 
 def load_store(path):
     if not os.path.exists(path):
-        return {"patients": [], "assignments": [], "sessions": []}
+        return {"patients": [], "assignments": [], "sessions": [], "chat_logs": []}
 
     with open(path, "r", encoding="utf-8") as f:
         try:
             data = json.load(f)
         except json.JSONDecodeError:
-            return {"patients": [], "assignments": [], "sessions": []}
+            return {"patients": [], "assignments": [], "sessions": [], "chat_logs": []}
 
     data.setdefault("patients", [])
     data.setdefault("assignments", [])
     data.setdefault("sessions", [])
+    data.setdefault("chat_logs", [])
     return data
 
 
@@ -69,6 +70,21 @@ def append_session(path, session):
     store = load_store(path)
     store["sessions"].append(session)
     _write(path, store)
+
+
+def append_chat_log(path, entry):
+    store = load_store(path)
+    store["chat_logs"].append(entry)
+    _write(path, store)
+
+
+def get_patient_chat_logs(path, patient_id, limit=None):
+    store = load_store(path)
+    logs = [c for c in store["chat_logs"] if c.get("patient_id") == patient_id]
+    logs.sort(key=lambda c: c.get("timestamp", ""))
+    if limit is not None:
+        logs = logs[-limit:]
+    return logs
 
 
 def _write(path, store):
