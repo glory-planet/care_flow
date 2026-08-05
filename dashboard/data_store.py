@@ -83,7 +83,7 @@ def get_patient_chat_logs(path, patient_id, limit=None):
     logs = [c for c in store["chat_logs"] if c.get("patient_id") == patient_id]
     logs.sort(key=lambda c: c.get("timestamp", ""))
     if limit is not None:
-        logs = logs[-limit:]
+        logs = logs[-limit:] if limit else []
     return logs
 
 

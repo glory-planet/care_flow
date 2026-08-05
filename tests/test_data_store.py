@@ -81,3 +81,14 @@ def test_get_patient_chat_logs_respects_limit(tmp_path):
 
     logs = get_patient_chat_logs(path, "p1", limit=2)
     assert [l["message"] for l in logs] == ["msg3", "msg4"]
+
+
+def test_get_patient_chat_logs_limit_zero_returns_empty_list(tmp_path):
+    path = str(tmp_path / "store.json")
+    append_chat_log(path, {
+        "patient_id": "p1", "channel": "web", "role": "user",
+        "message": "hello", "timestamp": "2026-08-05T09:00:00",
+    })
+
+    logs = get_patient_chat_logs(path, "p1", limit=0)
+    assert logs == []
