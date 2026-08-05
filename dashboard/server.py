@@ -252,6 +252,10 @@ PATIENT_CHAT_SYSTEM_PROMPT = (
 )
 
 
+def _require_message(data):
+    return data.get("message", "").strip()
+
+
 def _build_patient_chat_context(patient_id):
     sessions = get_patient_sessions(STORE_PATH, patient_id)
     cutoff = (date.today() - timedelta(days=30)).isoformat()
@@ -260,7 +264,7 @@ def _build_patient_chat_context(patient_id):
         return "최근 30일 운동 기록: 없음"
     lines = [
         f"- {s.get('ended_at', '')[:10]} "
-        f"{EXERCISE_NAMES.get(s['exercise_key'], s['exercise_key'])} "
+        f"{EXERCISE_NAMES.get(s.get('exercise_key', ''), s.get('exercise_key', ''))} "
         f"{'목표 달성' if s.get('target_reached') else '목표 미달성'}"
         for s in recent
     ]
@@ -273,20 +277,26 @@ def patient_chat():
     if not user or user["role"] != "patient":
         return jsonify({"error": "forbidden"}), 403
 
-    message = (request.get_json(silent=True) or {}).get("message", "").strip()
+    if not user.get("patient_id"):
+        return jsonify({"error": "forbidden"}), 403
+
+    message = _require_message(request.get_json(silent=True) or {})
     if not message:
         return jsonify({"error": "message is required"}), 400
 
     patient_id = user["patient_id"]
 
+    context = _build_patient_chat_context(patient_id)
+    try:
+        reply = generate_reply(f"{PATIENT_CHAT_SYSTEM_PROMPT}\n\n{context}", message)
+    except Exception:
+        app.logger.exception("LLM call failed")
+        return jsonify({"error": "llm_unavailable"}), 503
+
     append_chat_log(STORE_PATH, {
         "patient_id": patient_id, "channel": "web", "role": "user",
         "message": message, "timestamp": datetime.now().isoformat(),
     })
-
-    context = _build_patient_chat_context(patient_id)
-    reply = generate_reply(f"{PATIENT_CHAT_SYSTEM_PROMPT}\n\n{context}", message)
-
     append_chat_log(STORE_PATH, {
         "patient_id": patient_id, "channel": "web", "role": "bot",
         "message": reply, "timestamp": datetime.now().isoformat(),
@@ -341,7 +351,7 @@ def doctor_chat():
         return jsonify({"error": "forbidden"}), 403
 
     data = request.get_json(silent=True) or {}
-    message = data.get("message", "").strip()
+    message = _require_message(data)
     target_patient_id = data.get("patient_id")
     if not message:
         return jsonify({"error": "message is required"}), 400
@@ -355,7 +365,12 @@ def doctor_chat():
     if context is None:
         return jsonify({"error": "patient not found"}), 404
 
-    reply = generate_reply(f"{DOCTOR_CHAT_SYSTEM_PROMPT}\n\n{context}", message)
+    try:
+        reply = generate_reply(f"{DOCTOR_CHAT_SYSTEM_PROMPT}\n\n{context}", message)
+    except Exception:
+        app.logger.exception("LLM call failed")
+        return jsonify({"error": "llm_unavailable"}), 503
+
     return jsonify({"reply": reply})
 
 
