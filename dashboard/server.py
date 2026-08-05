@@ -1,0 +1,379 @@
+import os
+import subprocess
+import sys
+import uuid
+from datetime import date, datetime, timedelta
+
+from flask import Flask, jsonify, request, redirect, send_file, send_from_directory, session
+
+from dashboard.data_store import (
+    DEFAULT_STORE_PATH,
+    authenticate_user,
+    get_patient,
+    get_patient_assignments,
+    get_patient_sessions,
+    get_patients,
+    load_store,
+    save_assignments,
+    save_patient_assignments,
+)
+
+DEMO_PIN = "1234"
+PATIENT_NAME = "홍은결"
+EXERCISE_NAMES = {
+    "1": "스쿼트",
+    "2": "양팔원그리기",
+    "3": "벽스트레칭",
+    "4": "만세자세",
+    "5": "사이드레그레이즈",
+    "6": "한발서기균형",
+    "7": "오버헤드스쿼트",
+    "8": "잭점프",
+}
+DASHBOARD_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(DASHBOARD_DIR)
+MAIN_PY_PATH = os.path.join(PROJECT_ROOT, "main.py")
+STRETCH_REMINDER_PATH = os.path.join(PROJECT_ROOT, "stretch_reminder.py")
+RECORDINGS_DIR = os.path.join(DASHBOARD_DIR, "recordings")
+
+STORE_PATH = DEFAULT_STORE_PATH
+stretch_reminder_process = None
+
+app = Flask(__name__)
+app.secret_key = "sesak-care-dev-secret-key-2026"
+
+
+def _today():
+    return date.today().isoformat()
+
+
+def build_recording_filename(exercise_key, session_id, timestamp=None):
+    """환자명_시간_운동명_세션ID.webm 형식의 녹화 파일명을 만든다."""
+    timestamp = timestamp or datetime.now()
+    time_part = timestamp.strftime("%Y%m%d_%H%M%S")
+    exercise_name = EXERCISE_NAMES.get(exercise_key, exercise_key)
+    return f"{PATIENT_NAME}_{time_part}_{exercise_name}_{session_id}.webm"
+
+
+@app.route("/")
+def index():
+    if "user" in session:
+        return redirect("/dashboard")
+    return send_from_directory(DASHBOARD_DIR, "login.html")
+
+
+@app.route("/dashboard")
+def dashboard():
+    if "user" not in session:
+        return redirect("/")
+    user = session["user"]
+    if user["role"] == "doctor":
+        return send_from_directory(DASHBOARD_DIR, "doctor.html")
+    return send_from_directory(DASHBOARD_DIR, "patient.html")
+
+
+@app.route("/doctor/patient/<patient_id>")
+def doctor_patient_detail(patient_id):
+    if "user" not in session or session["user"]["role"] != "doctor":
+        return redirect("/")
+    return send_from_directory(DASHBOARD_DIR, "patient-detail.html")
+
+
+@app.route("/api/login", methods=["POST"])
+def login():
+    data = request.get_json()
+    username = data.get("username", "")
+    password = data.get("password", "")
+    user = authenticate_user(STORE_PATH, username, password)
+    if user is None:
+        return jsonify({"ok": False, "error": "invalid credentials"})
+    session["user"] = {
+        "username": user["username"],
+        "role": user["role"],
+        "name": user["name"],
+        "patient_id": user.get("patient_id"),
+        "patient_ids": user.get("patient_ids"),
+    }
+    return jsonify({"ok": True, "role": user["role"], "name": user["name"]})
+
+
+@app.route("/api/logout", methods=["POST"])
+def logout():
+    session.pop("user", None)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/me", methods=["GET"])
+def me():
+    user = session.get("user")
+    if user is None:
+        return jsonify({"ok": False}), 401
+    return jsonify({"ok": True, **user})
+
+
+@app.route("/assets/<path:filepath>")
+def serve_assets(filepath):
+    return send_from_directory(os.path.join(DASHBOARD_DIR, "assets"), filepath)
+
+
+@app.route("/api/assignments", methods=["GET"])
+def get_assignments():
+    store = load_store(STORE_PATH)
+    today = _today()
+    completed_keys = {
+        s["exercise_key"]
+        for s in store["sessions"]
+        if s.get("ended_at", "").startswith(today) and s.get("target_reached")
+    }
+    result = [
+        {**a, "completed": a["exercise_key"] in completed_keys}
+        for a in store["assignments"]
+    ]
+    return jsonify(result)
+
+
+@app.route("/api/assignments", methods=["POST"])
+def post_assignments():
+    assignments = request.get_json()["assignments"]
+    save_assignments(STORE_PATH, assignments)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/verify-pin", methods=["POST"])
+def verify_pin():
+    pin = request.get_json().get("pin")
+    return jsonify({"ok": pin == DEMO_PIN})
+
+
+@app.route("/api/start-exercise", methods=["POST"])
+def start_exercise():
+    exercise_key = request.get_json()["exercise_key"]
+    store = load_store(STORE_PATH)
+    assignment = next((a for a in store["assignments"] if a["exercise_key"] == exercise_key), None)
+    target_reps = assignment["target_reps"] if assignment else None
+
+    session_id = uuid.uuid4().hex[:8]
+    os.makedirs(RECORDINGS_DIR, exist_ok=True)
+    output_path = os.path.join(RECORDINGS_DIR, build_recording_filename(exercise_key, session_id))
+
+    cmd = [
+        sys.executable, MAIN_PY_PATH,
+        "--exercise", exercise_key,
+        "--output", output_path,
+        "--session-id", session_id,
+        "--store", STORE_PATH,
+    ]
+    if target_reps is not None:
+        cmd += ["--target-reps", str(target_reps)]
+
+    subprocess.Popen(cmd, cwd=PROJECT_ROOT)
+    return jsonify({"session_id": session_id})
+
+
+@app.route("/api/sessions", methods=["GET"])
+def get_sessions():
+    store = load_store(STORE_PATH)
+    sessions = sorted(store["sessions"], key=lambda s: s.get("ended_at", ""), reverse=True)
+    return jsonify(sessions)
+
+
+@app.route("/api/video/<session_id>", methods=["GET"])
+def get_video(session_id):
+    store = load_store(STORE_PATH)
+    session = next((s for s in store["sessions"] if s["session_id"] == session_id), None)
+    if session is None or not session.get("video_path") or not os.path.exists(session["video_path"]):
+        return jsonify({"error": "video not found"}), 404
+    return send_file(session["video_path"])
+
+
+@app.route("/api/patients", methods=["GET"])
+def list_patients():
+    patients = get_patients(STORE_PATH)
+    return jsonify(patients)
+
+
+@app.route("/api/patients/<patient_id>", methods=["GET"])
+def get_patient_detail(patient_id):
+    patient = get_patient(STORE_PATH, patient_id)
+    if patient is None:
+        return jsonify({"error": "patient not found"}), 404
+    return jsonify(patient)
+
+
+@app.route("/api/patients/<patient_id>/assignments", methods=["GET"])
+def get_patient_assignments_api(patient_id):
+    today = _today()
+    assignments = get_patient_assignments(STORE_PATH, patient_id)
+    sessions = get_patient_sessions(STORE_PATH, patient_id)
+    completed_keys = {
+        s["exercise_key"]
+        for s in sessions
+        if s.get("ended_at", "").startswith(today) and s.get("target_reached")
+    }
+    result = [
+        {**a, "completed": a["exercise_key"] in completed_keys}
+        for a in assignments
+    ]
+    return jsonify(result)
+
+
+@app.route("/api/patients/<patient_id>/assignments", methods=["POST"])
+def post_patient_assignments_api(patient_id):
+    assignments = request.get_json()["assignments"]
+    save_patient_assignments(STORE_PATH, patient_id, assignments)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/patients/<patient_id>/sessions", methods=["GET"])
+def get_patient_sessions_api(patient_id):
+    sessions = get_patient_sessions(STORE_PATH, patient_id)
+    assignments = get_patient_assignments(STORE_PATH, patient_id)
+    # 배정 목표 횟수 맵
+    target_map = {a["exercise_key"]: a["target_reps"] for a in assignments}
+    # 날짜 필터 지원: ?date=2026-08-03
+    filter_date = request.args.get("date")
+    if filter_date:
+        sessions = [s for s in sessions if s.get("ended_at", "").startswith(filter_date)]
+    sessions = sorted(sessions, key=lambda s: s.get("ended_at", ""), reverse=True)
+    # 각 세션에 target_reps 첨부
+    result = [
+        {**s, "target_reps": target_map.get(s["exercise_key"])}
+        for s in sessions
+    ]
+    return jsonify(result)
+
+
+@app.route("/api/patients/<patient_id>/stats", methods=["GET"])
+def get_patient_stats(patient_id):
+    """주간/월간 달성률을 반환한다."""
+    sessions = get_patient_sessions(STORE_PATH, patient_id)
+    assignments = get_patient_assignments(STORE_PATH, patient_id)
+    today = date.today()
+
+    # 주간: 이번 주 월요일부터 오늘까지
+    week_start = today - timedelta(days=today.weekday())
+    # 월간: 이번 달 1일부터 오늘까지
+    month_start = today.replace(day=1)
+
+    def count_for_range(start_date, end_date):
+        """기간 내 각 날짜별 배정 운동 중 달성한 수를 계산."""
+        total = 0
+        achieved = 0
+        d = start_date
+        while d <= end_date:
+            day_str = d.isoformat()
+            day_sessions = [s for s in sessions if s.get("ended_at", "").startswith(day_str)]
+            reached_keys = {s["exercise_key"] for s in day_sessions if s.get("target_reached")}
+            total += len(assignments)
+            achieved += len(reached_keys & {a["exercise_key"] for a in assignments})
+            d += timedelta(days=1)
+        return total, achieved
+
+    week_total, week_achieved = count_for_range(week_start, today)
+    month_total, month_achieved = count_for_range(month_start, today)
+
+    # 캘린더용: 세션이 있는 날짜 목록과 해당 날짜의 달성 여부
+    session_dates = {}
+    for s in sessions:
+        d = s.get("ended_at", "")[:10]
+        if d not in session_dates:
+            session_dates[d] = {"total": 0, "reached": 0}
+        session_dates[d]["total"] += 1
+        if s.get("target_reached"):
+            session_dates[d]["reached"] += 1
+
+    return jsonify({
+        "weekly": {
+            "total": week_total,
+            "achieved": week_achieved,
+            "rate": round(week_achieved / week_total * 100) if week_total > 0 else 0,
+        },
+        "monthly": {
+            "total": month_total,
+            "achieved": month_achieved,
+            "rate": round(month_achieved / month_total * 100) if month_total > 0 else 0,
+        },
+        "session_dates": session_dates,
+    })
+
+
+@app.route("/api/stretch-reminder/status", methods=["GET"])
+def stretch_reminder_status():
+    running = stretch_reminder_process is not None and stretch_reminder_process.poll() is None
+    return jsonify({"running": running})
+
+
+@app.route("/api/stretch-reminder/start", methods=["POST"])
+def stretch_reminder_start():
+    global stretch_reminder_process
+    if stretch_reminder_process is None or stretch_reminder_process.poll() is not None:
+        stretch_reminder_process = subprocess.Popen([sys.executable, STRETCH_REMINDER_PATH], cwd=PROJECT_ROOT)
+    return jsonify({"running": True})
+
+
+@app.route("/api/stretch-reminder/stop", methods=["POST"])
+def stretch_reminder_stop():
+    global stretch_reminder_process
+    if stretch_reminder_process is not None and stretch_reminder_process.poll() is None:
+        stretch_reminder_process.terminate()
+    stretch_reminder_process = None
+    return jsonify({"running": False})
+
+
+@app.route("/api/doctor/patients-summary", methods=["GET"])
+def doctor_patients_summary():
+    """주치의 담당 환자 목록 + 출석률/마지막 활동 요약."""
+    user = session.get("user")
+    if not user or user["role"] != "doctor":
+        return jsonify({"error": "forbidden"}), 403
+
+    patient_ids = user.get("patient_ids", [])
+    store = load_store(STORE_PATH)
+    today = date.today()
+    week_start = today - timedelta(days=6)  # 최근 7일
+
+    results = []
+    for pid in patient_ids:
+        patient = next((p for p in store["patients"] if p["id"] == pid), None)
+        if patient is None:
+            continue
+
+        # 해당 환자의 배정 운동과 세션
+        assignments = [a for a in store["assignments"] if a.get("patient_id") == pid]
+        sessions_all = [s for s in store["sessions"] if s.get("patient_id") == pid]
+
+        # 최근 7일 출석률 계산
+        total = 0
+        achieved = 0
+        d = week_start
+        while d <= today:
+            day_str = d.isoformat()
+            day_sessions = [s for s in sessions_all if s.get("ended_at", "").startswith(day_str)]
+            reached_keys = {s["exercise_key"] for s in day_sessions if s.get("target_reached")}
+            total += len(assignments)
+            achieved += len(reached_keys & {a["exercise_key"] for a in assignments})
+            d += timedelta(days=1)
+
+        weekly_rate = round(achieved / total * 100) if total > 0 else 0
+
+        # 마지막 활동 시간
+        patient_sessions_sorted = sorted(
+            sessions_all, key=lambda s: s.get("ended_at", ""), reverse=True
+        )
+        last_activity = patient_sessions_sorted[0].get("ended_at") if patient_sessions_sorted else None
+
+        results.append({
+            "id": pid,
+            "name": patient["name"],
+            "age": patient.get("age"),
+            "diagnosis": patient.get("diagnosis", ""),
+            "registered_at": patient.get("registered_at", ""),
+            "weekly_rate": weekly_rate,
+            "last_activity": last_activity,
+        })
+
+    return jsonify(results)
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5000)

@@ -1,0 +1,146 @@
+import json
+from datetime import datetime
+from unittest.mock import patch
+
+import pytest
+
+import dashboard.server as server_module
+from dashboard.data_store import append_session, save_assignments
+from dashboard.server import build_recording_filename
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    store_path = str(tmp_path / "store.json")
+    monkeypatch.setattr(server_module, "STORE_PATH", store_path)
+    server_module.app.config["TESTING"] = True
+    with server_module.app.test_client() as c:
+        yield c, store_path
+
+
+def test_get_assignments_empty_by_default(client):
+    c, _ = client
+    resp = c.get("/api/assignments")
+    assert resp.status_code == 200
+    assert resp.get_json() == []
+
+
+def test_post_then_get_assignments(client):
+    c, store_path = client
+    resp = c.post(
+        "/api/assignments",
+        data=json.dumps({"assignments": [{"exercise_key": "1", "target_reps": 12}]}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+
+    resp = c.get("/api/assignments")
+    body = resp.get_json()
+    assert body == [{"exercise_key": "1", "target_reps": 12, "completed": False}]
+
+
+def test_verify_pin_correct(client):
+    c, _ = client
+    resp = c.post("/api/verify-pin", data=json.dumps({"pin": "1234"}), content_type="application/json")
+    assert resp.get_json() == {"ok": True}
+
+
+def test_verify_pin_incorrect(client):
+    c, _ = client
+    resp = c.post("/api/verify-pin", data=json.dumps({"pin": "0000"}), content_type="application/json")
+    assert resp.get_json() == {"ok": False}
+
+
+def test_start_exercise_launches_subprocess_without_blocking(client):
+    c, store_path = client
+    save_assignments(store_path, [{"exercise_key": "1", "target_reps": 12}])
+
+    with patch.object(server_module.subprocess, "Popen") as mock_popen:
+        resp = c.post(
+            "/api/start-exercise",
+            data=json.dumps({"exercise_key": "1"}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert "session_id" in body
+        mock_popen.assert_called_once()
+        called_cmd = mock_popen.call_args[0][0]
+        assert "--exercise" in called_cmd
+        assert "1" in called_cmd
+
+
+def test_get_sessions_returns_newest_first(client):
+    c, store_path = client
+
+    append_session(store_path, {"session_id": "a", "exercise_key": "1", "ended_at": "2026-08-01T09:00:00"})
+    append_session(store_path, {"session_id": "b", "exercise_key": "1", "ended_at": "2026-08-02T09:00:00"})
+
+    resp = c.get("/api/sessions")
+    ids = [s["session_id"] for s in resp.get_json()]
+    assert ids == ["b", "a"]
+
+
+def test_get_video_missing_session_returns_404(client):
+    c, _ = client
+    resp = c.get("/api/video/does-not-exist")
+    assert resp.status_code == 404
+
+
+def test_build_recording_filename_includes_patient_time_exercise_and_session():
+    ts = datetime(2026, 8, 2, 9, 14, 32)
+    filename = build_recording_filename("1", "abc123", timestamp=ts)
+    assert filename == "홍은결_20260802_091432_스쿼트_abc123.webm"
+
+
+def test_build_recording_filename_falls_back_to_key_for_unknown_exercise():
+    ts = datetime(2026, 8, 2, 9, 14, 32)
+    filename = build_recording_filename("99", "abc123", timestamp=ts)
+    assert filename == "홍은결_20260802_091432_99_abc123.webm"
+
+
+def test_stretch_reminder_status_false_when_not_started(client, monkeypatch):
+    c, _ = client
+    monkeypatch.setattr(server_module, "stretch_reminder_process", None)
+    resp = c.get("/api/stretch-reminder/status")
+    assert resp.get_json() == {"running": False}
+
+
+def test_stretch_reminder_start_launches_subprocess(client, monkeypatch):
+    c, _ = client
+    monkeypatch.setattr(server_module, "stretch_reminder_process", None)
+
+    with patch.object(server_module.subprocess, "Popen") as mock_popen:
+        mock_popen.return_value.poll.return_value = None
+        resp = c.post("/api/stretch-reminder/start")
+        assert resp.get_json() == {"running": True}
+        mock_popen.assert_called_once()
+
+        status_resp = c.get("/api/stretch-reminder/status")
+        assert status_resp.get_json() == {"running": True}
+
+
+def test_stretch_reminder_start_does_not_relaunch_if_already_running(client, monkeypatch):
+    c, _ = client
+    monkeypatch.setattr(server_module, "stretch_reminder_process", None)
+
+    with patch.object(server_module.subprocess, "Popen") as mock_popen:
+        mock_popen.return_value.poll.return_value = None
+        c.post("/api/stretch-reminder/start")
+        c.post("/api/stretch-reminder/start")
+        assert mock_popen.call_count == 1
+
+
+def test_stretch_reminder_stop_terminates_running_process(client, monkeypatch):
+    c, _ = client
+    monkeypatch.setattr(server_module, "stretch_reminder_process", None)
+
+    with patch.object(server_module.subprocess, "Popen") as mock_popen:
+        mock_popen.return_value.poll.return_value = None
+        c.post("/api/stretch-reminder/start")
+        resp = c.post("/api/stretch-reminder/stop")
+        assert resp.get_json() == {"running": False}
+        mock_popen.return_value.terminate.assert_called_once()
+
+        status_resp = c.get("/api/stretch-reminder/status")
+        assert status_resp.get_json() == {"running": False}

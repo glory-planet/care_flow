@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Care Flow — 환자 대시보드</title>
+<style>
+:root {
+  --paper: #3f4d2c;
+  --paper-raised: #3d4a2a;
+  --ink: #f2efe8;
+  --ink-soft: #cfbb99;
+  --moss-900: #f2efe8;
+  --moss-700: #889063;
+  --moss-500: #889063;
+  --moss-200: #4a5530;
+  --honey-600: #c4802a;
+  --honey-500: #e6a03e;
+  --honey-200: #5c4a20;
+  --clay-600: #c45544;
+  --clay-200: #5a3028;
+  --mist: #4a5530;
+  --line: #4a5530;
+  --ocean: #6da3a8;
+  --ocean-light: #dff0f2;
+  --lavender: #8b7fb8;
+  --lavender-light: #ece8f6;
+  --coral: #e07a5f;
+  --coral-light: #fde8e2;
+  --sky: #5b9ec4;
+  --sky-light: #e0f0fa;
+  --shadow: 80 20% 10%;
+  --cafe: #4c3d19;
+  --cafe-light: #6b5530;
+  --bone: #e5d7c4;
+  --tan: #cfbb99;
+  --font-display: "Trebuchet MS","Century Gothic",ui-rounded,"Segoe UI Rounded",sans-serif;
+  --font-body: "Segoe UI",ui-sans-serif,system-ui,sans-serif;
+  --font-stat: "Cascadia Code","SF Mono",ui-monospace,"Consolas",monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--font-body); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+</style>
+</head>
+<body>
+<style>
+/* ---------- Topbar ---------- */
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:18px clamp(18px,4vw,44px); border-bottom:1px solid #4a5530; }
+.brand { display:flex; align-items:baseline; gap:10px; }
+.brand-mark { font-family:var(--font-display); font-size:1.5rem; color:var(--bone); }
+.brand-tag { font-size:0.8rem; color:var(--tan); }
+.logout-btn { border:1px solid var(--tan); background:var(--bone); color:#4c3d19; font-weight:600; border-radius:10px; padding:8px 16px; font-size:0.82rem; cursor:pointer; font-family:var(--font-body); transition:border-color .15s,color .15s; }
+.logout-btn:hover { border-color:#4c3d19; color:#354024; }
+
+/* ---------- Layout ---------- */
+.main { padding:clamp(24px,4vw,48px) clamp(18px,4vw,44px); max-width:1100px; margin:0 auto; }
+.top-grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:32px; align-items:start; }
+@media(max-width:820px) { .top-grid { grid-template-columns:1fr; } }
+
+/* ---------- 새싹이 Card ---------- */
+.sesaki-card { background:var(--bone); border:1px solid var(--tan); border-radius:20px; padding:22px; box-shadow:0 2px 12px -4px rgba(0,0,0,.15); }
+.sesaki-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+.sesaki-title { font-family:var(--font-display); font-size:1.1rem; color:#354024; }
+.stage-badge { font-family:var(--font-stat); font-size:0.7rem; background:var(--cafe-light); color:var(--tan); padding:3px 10px; border-radius:999px; }
+.avatar-area { width:100%; aspect-ratio:4/3; background:radial-gradient(120% 90% at 50% 110%,rgba(136,144,99,.3) 0%,transparent 60%),linear-gradient(180deg,#889063 0%,#6b7a48 100%); border-radius:16px; display:grid; place-items:center; margin-bottom:12px; }
+.avatar-img { width:clamp(140px,60%,200px); height:auto; object-fit:contain; filter:drop-shadow(0 8px 16px rgba(90,99,50,.15)); animation:bob 4.5s ease-in-out infinite; }
+@keyframes bob { 0%,100%{transform:translateY(0) rotate(-0.5deg)} 50%{transform:translateY(-6px) rotate(0.5deg)} }
+@media(prefers-reduced-motion:reduce) { .avatar-img{animation:none;} }
+.stage-track { display:flex; gap:8px; justify-content:center; margin-bottom:14px; }
+.stage-dot { width:14px; height:14px; border-radius:50%; background:var(--mist); border:none; padding:0; cursor:pointer; transition:transform .12s,background .12s; }
+.stage-dot:hover { transform:scale(1.2); }
+.stage-dot.filled { background:var(--honey-500); }
+.stage-dot.current { background:var(--moss-500); box-shadow:0 0 0 3px var(--moss-200); }
+.gauges { display:flex; flex-direction:column; gap:10px; }
+.gauge-row { display:flex; align-items:center; gap:10px; }
+.gauge-label { font-size:0.78rem; color:#354024; width:80px; flex-shrink:0; }
+.gauge-track { flex:1; height:8px; background:var(--tan); border-radius:999px; overflow:hidden; }
+.gauge-fill { display:block; height:100%; border-radius:inherit; transition:width .3s ease; }
+.gauge-fill.exp { background:linear-gradient(90deg,#c45544,#e07a5f); }
+.gauge-fill.mood { background:linear-gradient(90deg,#3d4356,#5a6278); }
+.gauge-fill.room { background:linear-gradient(90deg,#556543,#7d8a45); }
+.gauge-value { font-family:var(--font-stat); font-size:0.72rem; color:#354024; width:34px; text-align:right; }
+</style>
+<style>
+/* ---------- 오늘의 운동 ---------- */
+.exercise-card { background:var(--bone); border:1px solid var(--tan); border-radius:20px; padding:22px; box-shadow:0 2px 12px -4px rgba(0,0,0,.15); }
+.exercise-card h2 { font-family:var(--font-display); font-size:1.15rem; color:#354024; margin-bottom:16px; }
+.exercise-list { list-style:none; display:flex; flex-direction:column; gap:12px; }
+.exercise-item { display:grid; grid-template-columns:40px 1fr auto; align-items:center; gap:14px; padding:12px 14px; border:1px solid var(--tan); border-radius:14px; color:#354024; }
+.exercise-icon { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; font-family:var(--font-display); font-size:0.95rem; font-weight:700; }
+.exercise-item[data-status="done"] .exercise-icon { background:var(--honey-200); color:var(--honey-500); }
+.ex-body .ex-name { font-size:0.95rem; font-weight:600; }
+.ex-body .ex-reps { font-size:0.78rem; color:#354024; font-family:var(--font-stat); }
+.start-btn { border:none; border-radius:10px; padding:9px 16px; font-size:0.82rem; font-weight:600; background:#4c3d19; color:var(--bone); cursor:pointer; transition:background .12s,transform .1s; font-family:var(--font-body); }
+.start-btn:hover { background:#3a2e12; }
+.start-btn:active { transform:scale(0.96); }
+.guide-link { font-size:0.78rem; color:var(--ocean); text-decoration:none; display:inline-flex; align-items:center; gap:4px; transition:color .12s; }
+.guide-link:hover { color:var(--moss-700); text-decoration:underline; }
+.guide-link svg { width:14px; height:14px; }
+.ex-actions { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+.done-pill { border:none; border-radius:999px; padding:9px 14px; font-size:0.78rem; font-weight:600; background:#556543; color:var(--bone); cursor:default; }
+
+/* ---------- 히스토리 ---------- */
+.history-section { margin-top:8px; background:var(--bone); border:1px solid var(--tan); border-radius:20px; padding:28px; }
+.history-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+.history-header h2 { font-family:var(--font-display); font-size:1.15rem; color:#354024; }
+.history-sub { font-size:0.82rem; color:#5c5d4a; margin-bottom:18px; }
+.add-event-btn { border:1px solid var(--tan); background:var(--bone); color:#4c3d19; border-radius:8px; padding:7px 14px; font-size:0.78rem; cursor:pointer; font-family:var(--font-body); }
+.add-event-btn:hover { border-color:#4c3d19; }
+.cal-header-row { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; text-align:center; margin-bottom:8px; }
+.cal-dow { font-size:0.78rem; color:#5c5d4a; font-weight:600; padding:6px 0; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
+.cal-cell { min-height:80px; border-radius:10px; border:1px solid #c4ad88; background:var(--tan); display:flex; flex-direction:column; padding:8px 10px; font-family:var(--font-stat); font-size:0.8rem; cursor:pointer; transition:border-color .12s; position:relative; gap:4px; color:#354024; }
+.cal-cell:hover { border-color:#4c3d19; }
+.cal-cell.today { border:2px solid #354024; }
+.cal-cell.selected { border-color:#354024; background:#c4ad88; }
+.cal-cell.empty { visibility:hidden; border:none; }
+.cal-cell .day-num { font-weight:600; color:var(--ink); margin-bottom:2px; }
+.cal-cell .cell-tag { font-size:0.68rem; font-family:var(--font-body); font-weight:600; padding:3px 8px; border-radius:6px; white-space:nowrap; display:inline-block; }
+.cell-tag.done { background:#354024; color:#e5d7c4; }
+.cell-tag.partial { background:#8b4a3a; color:#f5ebe6; }
+.cell-tag.event { background:#6b5530; color:#f5ebe6; }
+.cell-tag.today-label { background:#556543; color:#e5d7c4; }
+.cell-tag.memo { background:#6b6050; color:#f0ebe4; }
+
+/* Legend */
+.cal-day-detail { margin-top:16px; background:var(--bone); border:1px solid var(--tan); border-radius:14px; padding:18px; }
+.cal-day-detail h3 { font-family:var(--font-display); font-size:0.95rem; color:#354024; margin-bottom:12px; }
+.cal-day-list { display:flex; flex-direction:column; gap:8px; }
+.cal-day-item { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border:1px solid var(--tan); border-radius:10px; font-size:0.88rem; color:#354024; }
+.cal-day-item .cdi-name { font-weight:600; }
+.cal-day-item .cdi-result { font-family:var(--font-stat); font-size:0.78rem; }
+.cal-day-item .cdi-badge { font-size:0.72rem; font-weight:600; padding:3px 10px; border-radius:999px; }
+.cdi-badge.done { background:#556543; color:#e5d7c4; }
+.cdi-badge.miss { background:#8b4033; color:#e5d7c4; }
+.cal-legend { display:flex; gap:20px; flex-wrap:wrap; margin-top:18px; padding-top:14px; border-top:1px solid var(--tan); }
+.legend-item { display:flex; align-items:center; gap:6px; font-size:0.78rem; color:#5c5d4a; }
+.legend-dot { width:12px; height:12px; border-radius:4px; }
+.legend-dot.done { background:#354024; }
+.legend-dot.partial { background:#8b4a3a; }
+.legend-dot.event { background:#6b5530; }
+.legend-dot.memo { background:#6b6050; }
+</style>
+<style>
+/* ---------- 챗봇 위젯 ---------- */
+.chatbot-fab { position:fixed; bottom:24px; right:24px; width:56px; height:56px; border-radius:50%; background:linear-gradient(135deg,#4c3d19,#889063); color:var(--bone); border:none; cursor:pointer; display:grid; place-items:center; box-shadow:0 6px 24px -4px rgba(0,0,0,.4); z-index:100; transition:transform .12s; font-size:1.2rem; font-weight:700; }
+.chatbot-fab:hover { transform:scale(1.08); }
+.chatbot-panel { position:fixed; bottom:90px; right:24px; width:340px; max-height:440px; background:var(--tan); border:1px solid var(--tan); border-radius:18px; box-shadow:0 20px 50px -12px hsl(var(--shadow)/.3); z-index:100; display:none; flex-direction:column; overflow:hidden; }
+.chatbot-panel.open { display:flex; }
+.chatbot-header { padding:14px 18px; border-bottom:1px solid #3a2e12; font-family:var(--font-display); font-size:0.95rem; color:var(--bone); background:#4c3d19; border-radius:18px 18px 0 0; display:flex; align-items:center; gap:8px; }
+.chatbot-messages { flex:1; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:10px; min-height:240px; }
+.msg { max-width:85%; padding:10px 14px; border-radius:14px; font-size:0.85rem; line-height:1.5; }
+.msg.bot { background:var(--bone); color:#354024; align-self:flex-start; border-bottom-left-radius:4px; }
+.msg.user { background:#354024; color:var(--bone); align-self:flex-end; border-bottom-right-radius:4px; }
+.chatbot-input { display:flex; gap:8px; padding:12px 14px; border-top:1px solid #b8a580; }
+.chatbot-input input { flex:1; border:1px solid #b8a580; border-radius:10px; padding:9px 12px; font-size:0.85rem; font-family:var(--font-body); background:var(--bone); color:#354024; }
+.chatbot-input input:focus { outline:none; border-color:#4c3d19; }
+.chatbot-input button { border:none; border-radius:10px; padding:9px 14px; background:#4c3d19; color:var(--bone); font-size:0.82rem; font-weight:600; cursor:pointer; font-family:var(--font-body); }
+.chatbot-input button:hover { background:#354024; }
+</style>
+
+<header class="topbar">
+  <div class="brand">
+    <a href="/dashboard" style="text-decoration:none;"><span class="brand-mark"><img src="/assets/logo.png" alt="" style="width:2.2rem;height:2.2rem;object-fit:contain;vertical-align:middle;margin-right:6px;">Care Flow</span></a>
+    <span class="brand-tag" id="brand-tag">님의 재활 여정</span>
+  </div>
+  <button class="logout-btn" id="logout-btn" type="button">로그아웃</button>
+</header>
+
+<main class="main">
+  <div class="top-grid">
+    <!-- 새싹이 카드 -->
+    <section class="sesaki-card">
+      <div class="sesaki-header">
+        <span class="sesaki-title">새싹이</span>
+        <span class="stage-badge" id="stage-badge">1 / 4단계 · 최대 보호기</span>
+      </div>
+      <div class="avatar-area">
+        <img class="avatar-img" id="avatar-img" src="/assets/avatar/stage1.png" alt="새싹이 현재 상태">
+      </div>
+      <div class="stage-track" id="stage-track">
+        <button class="stage-dot" data-stage="0" title="1단계: 최대 보호기"></button>
+        <button class="stage-dot" data-stage="1" title="2단계: 중증도 보호기"></button>
+        <button class="stage-dot" data-stage="2" title="3단계: 최소 보호기"></button>
+        <button class="stage-dot" data-stage="3" title="4단계: 기능적 회복기"></button>
+      </div>
+      <div class="gauges">
+        <div class="gauge-row">
+          <span class="gauge-label">연속 출석</span>
+          <span class="gauge-track"><span class="gauge-fill exp" id="streak-bar" style="width:0%"></span></span>
+          <span class="gauge-value" id="streak-value">0일</span>
+        </div>
+        <div class="gauge-row">
+          <span class="gauge-label">주간 출석률</span>
+          <span class="gauge-track"><span class="gauge-fill mood" id="attend-bar" style="width:0%"></span></span>
+          <span class="gauge-value" id="attend-value">0%</span>
+        </div>
+        <div class="gauge-row">
+          <span class="gauge-label">주간 달성률</span>
+          <span class="gauge-track"><span class="gauge-fill room" id="achieve-bar" style="width:0%"></span></span>
+          <span class="gauge-value" id="achieve-value">0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 오늘의 운동 -->
+    <section class="exercise-card">
+      <h2>오늘의 운동</h2>
+      <ul class="exercise-list" id="exercise-list"></ul>
+    </section>
+  </div>
+
+  <!-- 히스토리 캘린더 -->
+  <section class="history-section">
+    <div class="history-header">
+      <h2 id="history-title">나의 히스토리 — 2026년 8월</h2>
+      <button class="add-event-btn" type="button">+ 일정 추가</button>
+    </div>
+    <p class="history-sub">운동 완료/미완료 자동 기록 · 병원 진료 등 다른 일정도 직접 등록할 수 있어요</p>
+    <div class="cal-header-row">
+      <span class="cal-dow">일</span><span class="cal-dow">월</span><span class="cal-dow">화</span>
+      <span class="cal-dow">수</span><span class="cal-dow">목</span><span class="cal-dow">금</span><span class="cal-dow">토</span>
+    </div>
+    <div class="cal-grid" id="cal-grid"></div>
+    <div class="cal-day-detail" id="cal-day-detail" style="display:none;">
+      <h3 id="cal-day-title"></h3>
+      <div class="cal-day-list" id="cal-day-list"></div>
+    </div>
+    <div class="cal-legend">
+      <span class="legend-item"><span class="legend-dot done"></span>운동 완료</span>
+      <span class="legend-item"><span class="legend-dot partial"></span>운동 미완료</span>
+      <span class="legend-item"><span class="legend-dot event"></span>병원 진료 등 직접 등록한 일정</span>
+      <span class="legend-item"><span class="legend-dot memo"></span>기타 메모</span>
+    </div>
+  </section>
+</main>
+
+<!-- 챗봇 위젯 -->
+<button class="chatbot-fab" id="chatbot-fab" type="button" aria-label="챗봇 열기"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></button>
+<div class="chatbot-panel" id="chatbot-panel">
+  <div class="chatbot-header">새싹이와 대화하기</div>
+  <div class="chatbot-messages" id="chatbot-messages">
+    <div class="msg bot">오늘 운동 다 끝내셨네요! 스쿼트 목표 12회 정확히게 채우셨어요 👍</div>
+    <div class="msg user">오늘은 할만했어요</div>
+    <div class="msg bot">다행이에요! 혹시 무릎에 불편한 느낌은 없었나요?</div>
+    <div class="msg user">괜찮았어요, 내일도 화이팅!</div>
+  </div>
+  <div class="chatbot-input">
+    <input type="text" id="chatbot-input-field" placeholder="새싹이에게 메시지 보내기">
+    <button id="chatbot-send-btn" type="button">전송</button>
+  </div>
+</div>
+
+<script>
+const EXERCISE_LIBRARY = {
+  "1": { name: "스쿼트", unit: "회" },
+  "2": { name: "양팔 원 그리기", unit: "회" },
+  "3": { name: "벽 짚고 어깨 스트레칭", unit: "회" },
+  "4": { name: "만세 자세", unit: "회" },
+  "5": { name: "사이드 레그 레이즈", unit: "회" },
+  "6": { name: "한 발 서기 균형", unit: "초" },
+  "7": { name: "오버헤드 스쿼트", unit: "회" },
+  "8": { name: "잭점프", unit: "회" },
+};
+
+let currentUser = null;
+let patientId = null;
+let assignments = [];
+let allSessions = [];
+
+const AVATAR_STAGES = [
+  { src: '/assets/avatar/stage1.png', label: '1 / 4단계 · 최대 보호기' },
+  { src: '/assets/avatar/stage2.png', label: '2 / 4단계 · 중증도 보호기' },
+  { src: '/assets/avatar/stage3.png', label: '3 / 4단계 · 최소 보호기' },
+  { src: '/assets/avatar/stage4.png', label: '4 / 4단계 · 기능적 회복기' },
+];
+let currentStage = 0;
+
+async function init() {
+  const meRes = await fetch('/api/me');
+  const me = await meRes.json();
+  if (!me.ok || me.role !== 'patient') { window.location.href = '/'; return; }
+  currentUser = me;
+  patientId = me.patient_id;
+  document.getElementById('brand-tag').textContent = `${me.name} 님의 재활 여정`;
+
+  const [assignRes, sessRes] = await Promise.all([
+    fetch(`/api/patients/${patientId}/assignments`),
+    fetch(`/api/patients/${patientId}/sessions`),
+  ]);
+  assignments = await assignRes.json();
+  allSessions = await sessRes.json();
+
+  renderExercises();
+  renderCalendar();
+  updateGauges();
+  renderStage();
+}
+
+function renderStage() {
+  const img = document.getElementById('avatar-img');
+  const badge = document.getElementById('stage-badge');
+  const stage = AVATAR_STAGES[currentStage];
+  badge.textContent = stage.label;
+  img.src = stage.src;
+
+  // Update dots
+  document.querySelectorAll('.stage-dot').forEach((dot, i) => {
+    dot.classList.remove('filled', 'current');
+    if (i < currentStage) dot.classList.add('filled');
+    if (i === currentStage) dot.classList.add('current');
+  });
+}
+
+// Stage dot click - preview
+document.getElementById('stage-track').addEventListener('click', (e) => {
+  const dot = e.target.closest('.stage-dot');
+  if (!dot) return;
+  const stage = parseInt(dot.dataset.stage);
+  const img = document.getElementById('avatar-img');
+  img.src = AVATAR_STAGES[stage].src;
+});
+
+function renderExercises() {
+  const list = document.getElementById('exercise-list');
+  list.innerHTML = '';
+
+  const iconColors = [
+    { bg: '#e8ebd8', color: '#5a6332' },  // olive light
+    { bg: '#dff0f2', color: '#4d8a8f' },  // ocean light
+    { bg: '#ece8f6', color: '#6b5fa0' },  // lavender light
+    { bg: '#fde8e2', color: '#c45544' },  // coral light
+    { bg: '#e0f0fa', color: '#3d7ea0' },  // sky light
+    { bg: '#fdf0d8', color: '#b87a20' },  // honey light
+    { bg: '#f0e8f6', color: '#8b5fa0' },  // purple light
+    { bg: '#e2f0e8', color: '#3a7a5a' },  // mint light
+  ];
+
+  assignments.forEach((a, idx) => {
+    const ex = EXERCISE_LIBRARY[a.exercise_key] || { name: a.exercise_key, unit: '회' };
+    const done = a.completed;
+    const li = document.createElement('li');
+    li.className = 'exercise-item';
+    li.dataset.status = done ? 'done' : 'pending';
+    const sets = a.target_sets || 3;
+    const iconStyle = done
+      ? `background:#5c4a20;color:#e6a03e;`
+      : `background:var(--cafe-light);color:var(--bone);`;
+    const videoUrl = a.video_url || '';
+    const guideHtml = videoUrl
+      ? `<a class="guide-link" href="${videoUrl}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>운동법 보기</a>`
+      : '';
+    li.innerHTML = `
+      <span class="exercise-icon" style="${iconStyle}">${a.exercise_key}</span>
+      <span class="ex-body">
+        <span class="ex-name">${ex.name}</span>
+        <span class="ex-reps">목표 ${a.target_reps}${ex.unit} × ${sets}세트</span>
+      </span>
+      <span class="ex-actions">
+        ${done
+          ? '<span class="done-pill">완료됨</span>'
+          : `<button class="start-btn" data-key="${a.exercise_key}">시작</button>`}
+        ${guideHtml}
+      </span>
+    `;
+    list.appendChild(li);
+  });
+
+  // Start button handler
+  list.querySelectorAll('.start-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const key = btn.dataset.key;
+      const res = await fetch('/api/start-exercise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exercise_key: key }),
+      });
+      if (res.ok) {
+        btn.textContent = '실행 중...';
+        btn.disabled = true;
+      }
+    });
+  });
+}
+</script>
+
+<script>
+function renderCalendar() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  document.getElementById('history-title').textContent = `나의 히스토리 — ${year}년 ${month + 1}월`;
+
+  const grid = document.getElementById('cal-grid');
+  grid.innerHTML = '';
+
+  const firstDay = new Date(year, month, 1).getDay(); // 0=일
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const assignedKeys = new Set(assignments.map(a => a.exercise_key));
+  const totalAssigned = assignedKeys.size;
+
+  // Demo events (병원 진료 등)
+  const demoEvents = {};
+  demoEvents[`${year}-${String(month+1).padStart(2,'0')}-04`] = { text: '병원 진료 14:00', type: 'event' };
+  demoEvents[`${year}-${String(month+1).padStart(2,'0')}-08`] = { text: '병원 진료 예약', type: 'event' };
+
+  // Empty cells before 1st
+  for (let i = 0; i < firstDay; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cal-cell empty';
+    grid.appendChild(cell);
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateObj = new Date(year, month, d);
+    const dayStr = dateObj.toISOString().slice(0, 10);
+    const cell = document.createElement('div');
+    cell.className = 'cal-cell';
+
+    if (dateObj.toDateString() === today.toDateString()) cell.classList.add('today');
+
+    // Day number
+    const dayNum = document.createElement('span');
+    dayNum.className = 'day-num';
+    dayNum.textContent = d;
+    cell.appendChild(dayNum);
+
+    // Today label
+    if (dateObj.toDateString() === today.toDateString()) {
+      const todayTag = document.createElement('span');
+      todayTag.className = 'cell-tag today-label';
+      todayTag.textContent = '오늘';
+      cell.appendChild(todayTag);
+    }
+
+    // Check sessions for this day (only past/today)
+    if (dateObj <= today) {
+      const daySessions = allSessions.filter(s => (s.ended_at || '').startsWith(dayStr));
+      if (daySessions.length > 0 && totalAssigned > 0) {
+        const reached = new Set(daySessions.filter(s => s.target_reached).map(s => s.exercise_key));
+        const reachedCount = [...reached].filter(k => assignedKeys.has(k)).length;
+        const tag = document.createElement('span');
+        tag.className = 'cell-tag';
+        if (reachedCount >= totalAssigned) {
+          tag.classList.add('done');
+          tag.textContent = '운동 완료';
+        } else {
+          tag.classList.add('partial');
+          tag.textContent = '미완료';
+        }
+        cell.appendChild(tag);
+      }
+    }
+
+    // Demo events
+    if (demoEvents[dayStr]) {
+      const evTag = document.createElement('span');
+      evTag.className = `cell-tag ${demoEvents[dayStr].type}`;
+      evTag.textContent = demoEvents[dayStr].text;
+      cell.appendChild(evTag);
+    }
+
+    cell.addEventListener('click', () => showCalDayDetail(dayStr, dateObj));
+    grid.appendChild(cell);
+  }
+}
+
+function showCalDayDetail(dayStr, dateObj) {
+  document.querySelectorAll('.cal-cell').forEach(c => c.classList.remove('selected'));
+  // 해당 셀에 selected 추가
+  const cells = document.querySelectorAll('.cal-cell:not(.empty)');
+  cells.forEach(c => {
+    const num = c.querySelector('.day-num');
+    if (num && num.textContent === String(dateObj.getDate())) c.classList.add('selected');
+  });
+
+  const detail = document.getElementById('cal-day-detail');
+  const title = document.getElementById('cal-day-title');
+  const list = document.getElementById('cal-day-list');
+
+  const DOW = ['일','월','화','수','목','금','토'];
+  title.textContent = `${dateObj.getMonth()+1}월 ${dateObj.getDate()}일 (${DOW[dateObj.getDay()]}) 운동 현황`;
+
+  const daySessions = allSessions.filter(s => (s.ended_at || '').startsWith(dayStr));
+
+  if (assignments.length === 0) {
+    list.innerHTML = '<p style="font-size:0.85rem;color:var(--ink-soft);">배정된 운동이 없습니다.</p>';
+    detail.style.display = 'block';
+    return;
+  }
+
+  list.innerHTML = '';
+  assignments.forEach(a => {
+    const ex = EXERCISE_LIBRARY[a.exercise_key] || { name: a.exercise_key, unit: '회' };
+    const session = daySessions.find(s => s.exercise_key === a.exercise_key && s.target_reached);
+    const anySession = daySessions.find(s => s.exercise_key === a.exercise_key);
+    const done = !!session;
+    const count = anySession ? anySession.final_count : 0;
+    const target = a.target_reps;
+
+    const item = document.createElement('div');
+    item.className = 'cal-day-item';
+    item.innerHTML = `
+      <span class="cdi-name">${ex.name} (${count}/${target}${ex.unit})</span>
+      <span class="cdi-badge ${done ? 'done' : 'miss'}">${done ? '달성' : '미달성'}</span>
+    `;
+    list.appendChild(item);
+  });
+
+  detail.style.display = 'block';
+}
+
+function updateGauges() {
+  const today = new Date();
+  const assignedKeys = new Set(assignments.map(a => a.exercise_key));
+  const totalAssigned = assignedKeys.size;
+
+  // 연속 출석일: 오늘부터 과거로 세션이 있는 연속 일수
+  let streak = 0;
+  for (let i = 0; i < 365; i++) {
+    const d = new Date(today); d.setDate(today.getDate() - i);
+    const dayStr = d.toISOString().slice(0, 10);
+    const daySessions = allSessions.filter(s => (s.ended_at || '').startsWith(dayStr));
+    if (daySessions.length > 0) streak++;
+    else break;
+  }
+  const streakPct = Math.min(Math.round(streak / 30 * 100), 100); // 30일 = 100%
+  document.getElementById('streak-bar').style.width = streakPct + '%';
+  document.getElementById('streak-value').textContent = streak + '일';
+
+  // 주간 출석률: 최근 7일 중 세션이 있는 날 비율
+  let attendDays = 0;
+  let weekReached = 0;
+  let weekTotal = 0;
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today); d.setDate(today.getDate() - i);
+    const dayStr = d.toISOString().slice(0, 10);
+    const daySessions = allSessions.filter(s => (s.ended_at || '').startsWith(dayStr));
+    if (daySessions.length > 0) attendDays++;
+    const reached = new Set(daySessions.filter(s => s.target_reached).map(s => s.exercise_key));
+    weekReached += [...reached].filter(k => assignedKeys.has(k)).length;
+    weekTotal += totalAssigned;
+  }
+  const attendPct = Math.round(attendDays / 7 * 100);
+  document.getElementById('attend-bar').style.width = attendPct + '%';
+  document.getElementById('attend-value').textContent = attendPct + '%';
+
+  // 주간 목표 달성률
+  const achievePct = weekTotal > 0 ? Math.round(weekReached / weekTotal * 100) : 0;
+  document.getElementById('achieve-bar').style.width = achievePct + '%';
+  document.getElementById('achieve-value').textContent = achievePct + '%';
+}
+</script>
+
+<script>
+// --- 챗봇 위젯 ---
+const fab = document.getElementById('chatbot-fab');
+const panel = document.getElementById('chatbot-panel');
+const msgContainer = document.getElementById('chatbot-messages');
+const inputField = document.getElementById('chatbot-input-field');
+const sendBtn = document.getElementById('chatbot-send-btn');
+
+fab.addEventListener('click', () => {
+  panel.classList.toggle('open');
+  if (panel.classList.contains('open')) {
+    msgContainer.scrollTop = msgContainer.scrollHeight;
+    inputField.focus();
+  }
+});
+
+sendBtn.addEventListener('click', sendMessage);
+inputField.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
+
+function sendMessage() {
+  const text = inputField.value.trim();
+  if (!text) return;
+  appendMsg('user', text);
+  inputField.value = '';
+
+  // 간단한 데모 응답
+  setTimeout(() => {
+    const responses = [
+      '좋아요! 꾸준히 하시는 모습이 멋져요 💪',
+      '오늘도 수고하셨어요. 통증이 있으면 말씀해 주세요.',
+      '내일도 함께 운동해요! 화이팅!',
+      '혹시 불편한 부위가 있으시면 주치의에게 전달해 드릴게요.',
+    ];
+    const reply = responses[Math.floor(Math.random() * responses.length)];
+    appendMsg('bot', reply);
+  }, 800);
+}
+
+function appendMsg(role, text) {
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.textContent = text;
+  msgContainer.appendChild(div);
+  msgContainer.scrollTop = msgContainer.scrollHeight;
+}
+
+// --- 로그아웃 ---
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  await fetch('/api/logout', { method: 'POST' });
+  window.location.href = '/';
+});
+
+// --- Start ---
+init();
+</script>
+</body>
+</html>
