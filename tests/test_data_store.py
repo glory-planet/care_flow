@@ -7,7 +7,7 @@ from dashboard.data_store import append_session, load_store, save_assignments
 def test_load_store_missing_file_returns_defaults(tmp_path):
     path = str(tmp_path / "store.json")
     store = load_store(path)
-    assert store == {"assignments": [], "sessions": []}
+    assert store == {"patients": [], "assignments": [], "sessions": []}
 
 
 def test_load_store_corrupted_json_returns_defaults(tmp_path):
@@ -15,7 +15,7 @@ def test_load_store_corrupted_json_returns_defaults(tmp_path):
     with open(path, "w", encoding="utf-8") as f:
         f.write("{not valid json")
     store = load_store(path)
-    assert store == {"assignments": [], "sessions": []}
+    assert store == {"patients": [], "assignments": [], "sessions": []}
 
 
 def test_save_and_reload_assignments(tmp_path):
