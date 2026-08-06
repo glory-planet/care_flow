@@ -397,7 +397,11 @@ function buildRecordModal() {
   modal.innerHTML = `
     <div style="background:var(--bone);border-radius:16px;padding:24px;width:min(90vw,480px);color:#354024;">
       <h3 id="record-modal-title" style="font-family:var(--font-display);margin-bottom:12px;">운동 촬영</h3>
-      <video id="record-preview" autoplay muted playsinline style="width:100%;border-radius:10px;background:#000;margin-bottom:12px;"></video>
+      <div style="position:relative;width:100%;border-radius:10px;overflow:hidden;background:#000;margin-bottom:8px;">
+        <video id="record-preview" autoplay muted playsinline style="width:100%;display:block;"></video>
+        <canvas id="record-overlay" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;"></canvas>
+      </div>
+      <p id="pose-indicator" style="font-size:0.8rem;margin-bottom:10px;color:#8b4a3a;font-weight:600;">⚪ 카메라를 준비하고 있어요...</p>
       <p id="record-status" style="font-size:0.85rem;margin-bottom:14px;color:#5c5d4a;">카메라를 준비하고 있어요...</p>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
         <button id="record-cancel-btn" type="button" style="border:1px solid var(--tan);background:transparent;color:#354024;border-radius:10px;padding:9px 16px;cursor:pointer;">취소</button>
@@ -420,6 +424,7 @@ async function openRecordModal(exerciseKey) {
   const ex = EXERCISE_LIBRARY[exerciseKey] || { name: exerciseKey };
   document.getElementById('record-modal-title').textContent = `${ex.name} 촬영`;
   document.getElementById('record-status').textContent = '카메라를 준비하고 있어요...';
+  setPoseIndicator('waiting');
   document.getElementById('record-toggle-btn').textContent = '촬영 시작';
   document.getElementById('record-toggle-btn').disabled = true;
   document.getElementById('record-submit-btn').style.display = 'none';
@@ -427,9 +432,11 @@ async function openRecordModal(exerciseKey) {
 
   try {
     mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-    document.getElementById('record-preview').srcObject = mediaStream;
+    const previewEl = document.getElementById('record-preview');
+    previewEl.srcObject = mediaStream;
     document.getElementById('record-status').textContent = '준비됐어요! 자세를 잡고 촬영을 시작하세요.';
     document.getElementById('record-toggle-btn').disabled = false;
+    startPoseOverlay(previewEl);
   } catch (err) {
     document.getElementById('record-status').textContent = '카메라에 접근할 수 없어요. 브라우저 카메라 권한을 확인해주세요.';
   }
@@ -441,6 +448,7 @@ function closeRecordModal() {
     mediaStream.getTracks().forEach(track => track.stop());
     mediaStream = null;
   }
+  stopPoseOverlay();
   document.getElementById('record-modal').style.display = 'none';
 }
 
@@ -465,6 +473,141 @@ function toggleRecording() {
     toggleBtn.textContent = '촬영 시작';
     toggleBtn.disabled = true;
   }
+}
+
+// ---------- 실시간 포즈 오버레이 (촬영 자체와는 무관, "인식되고 있다" 시각 피드백용) ----------
+// 서버(mediapipe python)의 최종 판정과는 완전히 별개 경로다 — 여기서는 브라우저에서
+// MediaPipe Tasks Vision(JS, WASM)으로 프리뷰 영상에만 관절점을 그려서 사용자가 촬영 중에
+// "지금 인식되고 있는지"를 바로 알 수 있게 한다. 이 오버레이 결과는 서버에 전송되지 않고,
+// 최종 반복수/목표달성 판정은 여전히 서버가 저장된 영상을 다시 분석해서 내린다(2026-08-06).
+const POSE_CONNECTIONS = [
+  [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
+  [11, 23], [12, 24], [23, 24],
+  [23, 25], [25, 27], [27, 29], [29, 31], [27, 31],
+  [24, 26], [26, 28], [28, 30], [30, 32], [28, 32],
+];
+
+let poseLandmarker = null;
+let poseOverlayRunning = false;
+let poseOverlayVideoEl = null;
+let lastPoseVideoTime = -1;
+let lastPoseSeenAt = 0;
+
+// 이 시간(ms) 동안 포즈가 한 번도 안 잡히면 "인식 안 됨" 표시로 전환한다.
+const POSE_LOST_TIMEOUT_MS = 1200;
+
+async function getPoseLandmarker() {
+  if (poseLandmarker) return poseLandmarker;
+  const { PoseLandmarker, FilesetResolver } = await import(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'
+  );
+  const vision = await FilesetResolver.forVisionTasks(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+  );
+  poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath:
+        'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+    },
+    runningMode: 'VIDEO',
+    numPoses: 1,
+  });
+  return poseLandmarker;
+}
+
+function setPoseIndicator(state) {
+  const el = document.getElementById('pose-indicator');
+  if (!el) return;
+  if (state === 'detected') {
+    el.textContent = '🟢 인식되고 있어요';
+    el.style.color = '#354024';
+  } else if (state === 'lost') {
+    el.textContent = '🔴 인식이 안 돼요 — 카메라에 전신이 잘 보이게 위치를 조정해주세요';
+    el.style.color = '#8b4a3a';
+  } else {
+    el.textContent = '⚪ 카메라를 준비하고 있어요...';
+    el.style.color = '#5c5d4a';
+  }
+}
+
+async function startPoseOverlay(videoEl) {
+  poseOverlayVideoEl = videoEl;
+  poseOverlayRunning = true;
+  lastPoseVideoTime = -1;
+  lastPoseSeenAt = 0;
+
+  let landmarker;
+  try {
+    landmarker = await getPoseLandmarker();
+  } catch (err) {
+    // 모델/WASM 로딩 실패(오프라인, CDN 차단 등)해도 촬영 자체는 그대로 진행 가능해야 한다 —
+    // 오버레이는 부가 기능이라 조용히 비활성화하고 촬영 흐름을 막지 않는다.
+    setPoseIndicator('waiting');
+    document.getElementById('pose-indicator').textContent = '⚪ 실시간 인식 미리보기를 불러오지 못했어요 (촬영은 계속 가능해요)';
+    return;
+  }
+
+  const canvas = document.getElementById('record-overlay');
+
+  function renderLoop() {
+    if (!poseOverlayRunning || !poseOverlayVideoEl) return;
+    const video = poseOverlayVideoEl;
+
+    if (video.readyState >= 2 && video.currentTime !== lastPoseVideoTime) {
+      lastPoseVideoTime = video.currentTime;
+      const result = landmarker.detectForVideo(video, performance.now());
+      drawPoseOverlay(canvas, video, result.landmarks && result.landmarks[0]);
+
+      if (result.landmarks && result.landmarks.length > 0) {
+        lastPoseSeenAt = performance.now();
+        setPoseIndicator('detected');
+      } else if (performance.now() - lastPoseSeenAt > POSE_LOST_TIMEOUT_MS) {
+        setPoseIndicator('lost');
+      }
+    }
+
+    requestAnimationFrame(renderLoop);
+  }
+  renderLoop();
+}
+
+function stopPoseOverlay() {
+  poseOverlayRunning = false;
+  poseOverlayVideoEl = null;
+  const canvas = document.getElementById('record-overlay');
+  if (canvas) {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function drawPoseOverlay(canvas, video, landmarks) {
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!landmarks) return;
+
+  ctx.strokeStyle = '#e6a03e';
+  ctx.lineWidth = 3;
+  POSE_CONNECTIONS.forEach(([startIdx, endIdx]) => {
+    const start = landmarks[startIdx];
+    const end = landmarks[endIdx];
+    if (!start || !end) return;
+    ctx.beginPath();
+    ctx.moveTo(start.x * canvas.width, start.y * canvas.height);
+    ctx.lineTo(end.x * canvas.width, end.y * canvas.height);
+    ctx.stroke();
+  });
+
+  ctx.fillStyle = '#556543';
+  landmarks.forEach((lm) => {
+    ctx.beginPath();
+    ctx.arc(lm.x * canvas.width, lm.y * canvas.height, 4, 0, 2 * Math.PI);
+    ctx.fill();
+  });
 }
 
 async function submitRecording() {
