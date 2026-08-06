@@ -81,15 +81,34 @@ def draw_angle(frame, landmarks, label, a_name, b_name, c_name, frame_width, fra
 
 
 def build_trackers():
+    """운동 키 -> pose 트래커 매핑.
+
+    2026-08-06에 운동 라이브러리를 무릎/어깨 재활 프로토콜 18종으로 전면 교체했지만,
+    실제 자세 추적 로직(각 *_tracker.py)은 기존 8종(스쿼트/양팔원그리기/...) 그대로다 —
+    새 18종 각각에 맞는 트래커를 새로 만드는 건 별도 작업이 필요해서, 우선 동작은
+    하도록(제출 시 KeyError로 실패하지 않도록) 움직임이 가장 비슷한 기존 트래커로
+    최선 매칭했다. 완전히 새로운 동작(등척성 수축처럼 움직임이 거의 없는 운동 등)은
+    정확도가 낮을 수 있다 — 아래 주석의 "정확" 표시가 없는 항목은 근사치다.
+    """
     return {
-        "1": SquatTracker(),
-        "2": ArmCircleTracker(),
-        "3": WallSlideTracker(),
-        "4": OverheadReachTracker(),
-        "5": SideLegRaiseTracker(),
-        "6": SingleLegStanceTracker(),
-        "7": OverheadSquatTracker(),
-        "8": JumpingJackTracker(),
+        "1": SquatTracker(),          # 대퇴사두근 세팅(등척성) — 근사치, 무릎 각도 기반이라 완전히 안 맞음
+        "2": SingleLegStanceTracker(),  # 발목 펌핑 — 근사치, 발목 움직임을 추적하는 트래커가 없음
+        "3": SideLegRaiseTracker(),   # 발뒤꿈치 미끄러지기 — 근사치, 다리 움직임 트래커 재사용
+        "4": SquatTracker(),          # 다각도 등척성 운동(등척성) — 근사치
+        "5": SideLegRaiseTracker(),   # 하지 직거상 — 정확
+        "6": SquatTracker(),          # 미니 스쿼트 — 정확
+        "7": SquatTracker(),          # 중량 스쿼트/레그 프레스 — 정확
+        "8": SquatTracker(),          # 런지 — 근사치, 스쿼트 트래커로 대체
+        "9": JumpingJackTracker(),    # 플라이오메트릭 점프 — 근사치, 점프 동작 트래커 재사용
+        "10": ArmCircleTracker(),     # 진자 운동 — 근사치, 원형 팔 동작
+        "11": WallSlideTracker(),     # 다방향 등척성 수축(벽 밀기) — 근사치
+        "12": ArmCircleTracker(),     # 견갑골 가볍게 모으기(등척성) — 근사치
+        "13": OverheadReachTracker(),  # 막대 운동 — 근사치, 팔 들어올리는 동작
+        "14": WallSlideTracker(),     # 벽 타기 — 정확 (Wall Walk와 동작 일치)
+        "15": ArmCircleTracker(),     # 저항 밴드 내/외회전 — 근사치, 회전 동작
+        "16": OverheadReachTracker(),  # 오버헤드 프레스 — 정확
+        "17": OverheadReachTracker(),  # 푸시업 플러스 — 근사치, 팔 뻗는 동작 재사용
+        "18": ArmCircleTracker(),     # PNF 대각선 패턴 — 근사치, 팔 동작 재사용
     }
 
 
@@ -101,7 +120,7 @@ def get_tracker_value(tracker):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--exercise", choices=[str(i) for i in range(1, 9)], default=None)
+    parser.add_argument("--exercise", choices=[str(i) for i in range(1, 19)], default=None)
     parser.add_argument("--target-reps", type=float, default=None)
     parser.add_argument("--output", default=None)
     parser.add_argument("--session-id", default=None)

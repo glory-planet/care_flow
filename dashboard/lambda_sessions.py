@@ -45,10 +45,16 @@ def _get_sessions(parsed):
 def _get_video(parsed):
     session_id = parsed["path_params"].get("session_id")
     session = get_session_by_id(session_id)
-    if session is None or not session.get("video_path"):
+    if session is None:
+        return json_response(404, {"error": "video not found"})
+
+    # ?variant=trimmed 이면 쉬는 시간을 잘라낸 AI 편집본을 준다(원본과 비교 재생용).
+    variant = (parsed.get("query") or {}).get("variant")
+    video_key = session.get("trimmed_video_path") if variant == "trimmed" else session.get("video_path")
+    if not video_key:
         return json_response(404, {"error": "video not found"})
     try:
-        url = get_playback_url(session["video_path"])
+        url = get_playback_url(video_key)
     except Exception:
         return json_response(404, {"error": "video not found"})
     return redirect_response(url)

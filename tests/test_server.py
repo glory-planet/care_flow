@@ -96,15 +96,17 @@ def test_upload_exercise_video_analyzes_and_stores_session(client, monkeypatch):
 
     save_patient_assignments(store_path, "p1", [{"exercise_key": "1", "target_reps": 12}])
 
+    fake_sets = [{"reps": 14, "start_time": 0.0, "end_time": 5.0, "duration": 5.0}]
     monkeypatch.setattr(
         server_module, "analyze_video",
-        lambda path, key: {"pose_detected": True, "final_value": 14, "sets": [{"reps": 14}], "rests": []},
+        lambda path, key: {"pose_detected": True, "final_value": 14, "sets": fake_sets, "rests": []},
     )
-    uploaded = {}
+    uploaded_keys = []
     monkeypatch.setattr(
         server_module, "upload_video",
-        lambda local_path, s3_key: uploaded.setdefault("key", s3_key) or s3_key,
+        lambda local_path, s3_key: uploaded_keys.append(s3_key) or s3_key,
     )
+    monkeypatch.setattr(server_module, "trim_video", lambda src, dst, keep_ranges: True)
 
     resp = c.post(
         "/api/upload-exercise-video",
@@ -118,15 +120,74 @@ def test_upload_exercise_video_analyzes_and_stores_session(client, monkeypatch):
     assert body["target_reached"] is True
     assert body["source"] == "web_video"
     assert body["patient_id"] == "p1"
-    assert body["sets"] == [{"reps": 14}]
+    assert body["sets"] == fake_sets
     # video_path는 이제 로컬 경로가 아니라 S3 key다 (Phase 1: S3 영상 저장)
-    assert body["video_path"] == uploaded["key"]
+    assert body["video_path"] in uploaded_keys
     assert body["video_path"].startswith("sessions/web/")
+    # trim_video가 True(성공)를 반환했으니 쉬는 시간을 잘라낸 편집본도 S3에 올라가야 한다.
+    assert body["trimmed_video_path"] in uploaded_keys
+    assert body["trimmed_video_path"].startswith("sessions/web/")
+    assert "trimmed_" in body["trimmed_video_path"]
 
     from dashboard.data_store import get_patient_sessions
     sessions = get_patient_sessions(store_path, "p1")
     assert len(sessions) == 1
     assert sessions[0]["session_id"] == body["session_id"]
+
+
+def test_upload_exercise_video_skips_trim_when_no_sets(client, monkeypatch):
+    """유지 시간(elapsed) 기반 트래커 등 sets가 비어있으면 편집본을 만들지 않는다."""
+    c, store_path = client
+    from dashboard.data_store import save_patient_assignments
+
+    save_patient_assignments(store_path, "p1", [{"exercise_key": "1", "target_reps": 12}])
+
+    monkeypatch.setattr(
+        server_module, "analyze_video",
+        lambda path, key: {"pose_detected": True, "final_value": 14, "sets": [], "rests": []},
+    )
+    monkeypatch.setattr(server_module, "upload_video", lambda local_path, s3_key: s3_key)
+    trim_called = []
+    monkeypatch.setattr(server_module, "trim_video", lambda *a, **k: trim_called.append(1) or True)
+
+    resp = c.post(
+        "/api/upload-exercise-video",
+        data={"exercise_key": "1", "patient_id": "p1", "video": _fake_video_file()},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 201
+    assert resp.get_json()["trimmed_video_path"] is None
+    assert trim_called == []
+
+
+def test_upload_exercise_video_continues_when_trim_fails(client, monkeypatch):
+    """편집본 생성이 실패해도 원본 세션 저장 자체는 계속 성공해야 한다."""
+    c, store_path = client
+    from dashboard.data_store import save_patient_assignments
+
+    save_patient_assignments(store_path, "p1", [{"exercise_key": "1", "target_reps": 12}])
+
+    fake_sets = [{"reps": 14, "start_time": 0.0, "end_time": 5.0, "duration": 5.0}]
+    monkeypatch.setattr(
+        server_module, "analyze_video",
+        lambda path, key: {"pose_detected": True, "final_value": 14, "sets": fake_sets, "rests": []},
+    )
+    monkeypatch.setattr(server_module, "upload_video", lambda local_path, s3_key: s3_key)
+
+    def _boom_trim(src, dst, keep_ranges):
+        raise RuntimeError("cv2 boom")
+
+    monkeypatch.setattr(server_module, "trim_video", _boom_trim)
+
+    resp = c.post(
+        "/api/upload-exercise-video",
+        data={"exercise_key": "1", "patient_id": "p1", "video": _fake_video_file()},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 201
+    assert resp.get_json()["trimmed_video_path"] is None
 
 
 def test_upload_exercise_video_marks_target_not_reached_when_below_target(client, monkeypatch):
@@ -265,6 +326,38 @@ def test_get_video_returns_404_when_session_has_no_video(client):
     assert resp.status_code == 404
 
 
+def test_get_video_variant_trimmed_redirects_to_trimmed_key(client, monkeypatch):
+    c, store_path = client
+    append_session(store_path, {
+        "session_id": "a", "exercise_key": "1", "ended_at": "2026-08-01T09:00:00",
+        "video_path": "sessions/web/a/exercise.webm",
+        "trimmed_video_path": "sessions/web/a/trimmed_exercise.webm",
+    })
+
+    monkeypatch.setattr(
+        server_module, "get_playback_url",
+        lambda s3_key: f"https://s3.example.com/{s3_key}?signed=1",
+    )
+
+    resp = c.get("/api/video/a?variant=trimmed")
+
+    assert resp.status_code == 302
+    assert resp.headers["Location"] == "https://s3.example.com/sessions/web/a/trimmed_exercise.webm?signed=1"
+
+
+def test_get_video_variant_trimmed_returns_404_when_no_trimmed_copy(client):
+    c, store_path = client
+    append_session(store_path, {
+        "session_id": "a", "exercise_key": "1", "ended_at": "2026-08-01T09:00:00",
+        "video_path": "sessions/web/a/exercise.webm",
+        "trimmed_video_path": None,
+    })
+
+    resp = c.get("/api/video/a?variant=trimmed")
+
+    assert resp.status_code == 404
+
+
 def test_get_video_returns_404_when_presigned_url_generation_fails(client, monkeypatch):
     c, store_path = client
     append_session(store_path, {
@@ -285,7 +378,7 @@ def test_get_video_returns_404_when_presigned_url_generation_fails(client, monke
 def test_build_recording_filename_includes_patient_time_exercise_and_session():
     ts = datetime(2026, 8, 2, 9, 14, 32)
     filename = build_recording_filename("1", "abc123", timestamp=ts)
-    assert filename == "홍은결_20260802_091432_스쿼트_abc123.webm"
+    assert filename == "홍은결_20260802_091432_대퇴사두근 세팅_abc123.webm"
 
 
 def test_build_recording_filename_falls_back_to_key_for_unknown_exercise():
@@ -867,3 +960,171 @@ def test_register_patient_adds_to_doctor_patient_ids_and_updates_session(client)
     assert summary_resp.status_code == 200
     summary_ids = [p["id"] for p in summary_resp.get_json()]
     assert new_id in summary_ids
+
+
+def test_get_patient_clinical_returns_empty_dict_when_not_set(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _seed_patients(store_path, [{"id": "p1", "name": "홍은결"}])
+
+    resp = c.get("/api/patients/p1/clinical")
+    assert resp.status_code == 200
+    assert resp.get_json() == {}
+
+
+def test_get_patient_clinical_404_when_patient_missing(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+
+    resp = c.get("/api/patients/does-not-exist/clinical")
+    assert resp.status_code == 404
+
+
+def test_post_patient_clinical_then_get_returns_saved_data(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _seed_patients(store_path, [{"id": "p1", "name": "홍은결"}])
+
+    payload = {"diagnosis": "우측 슬관절 전방십자인대 재건술", "vas": 3, "age": 34}
+    post_resp = c.post(
+        "/api/patients/p1/clinical",
+        data=json.dumps(payload),
+        content_type="application/json",
+    )
+    assert post_resp.status_code == 200
+    assert post_resp.get_json() == {"ok": True}
+
+    get_resp = c.get("/api/patients/p1/clinical")
+    assert get_resp.status_code == 200
+    assert get_resp.get_json() == payload
+
+
+def test_motivation_returns_llm_reply_for_patient(client, monkeypatch):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    monkeypatch.setattr(
+        "dashboard.server.generate_reply",
+        lambda system_prompt, message: "오늘도 새싹이가 응원할게요!",
+    )
+
+    resp = c.get("/api/motivation")
+    assert resp.status_code == 200
+    assert resp.get_json() == {"message": "오늘도 새싹이가 응원할게요!"}
+
+
+def test_motivation_forbidden_for_non_patient(client):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": ["p1"],
+        }
+
+    resp = c.get("/api/motivation")
+    assert resp.status_code == 403
+
+
+def test_motivation_returns_503_when_llm_fails(client, monkeypatch):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    def _raise_llm_error(system_prompt, message):
+        raise RuntimeError("bedrock down")
+
+    monkeypatch.setattr("dashboard.server.generate_reply", _raise_llm_error)
+
+    resp = c.get("/api/motivation")
+    assert resp.status_code == 503
+
+
+def test_get_patient_chat_logs_returns_logs_in_chronological_order(client):
+    c, store_path = client
+    from dashboard.data_store import append_chat_log
+
+    append_chat_log(store_path, {
+        "patient_id": "p1", "channel": "web", "role": "bot",
+        "message": "안녕하세요", "timestamp": "2026-08-05T09:00:00+00:00",
+    })
+    append_chat_log(store_path, {
+        "patient_id": "p1", "channel": "web", "role": "user",
+        "message": "무릎이 아파요", "timestamp": "2026-08-06T09:00:00+00:00",
+    })
+
+    resp = c.get("/api/patients/p1/chat-logs")
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert len(body) == 2
+    assert body[0]["message"] == "안녕하세요"
+    assert body[1]["message"] == "무릎이 아파요"
+
+
+def test_get_patient_chat_logs_returns_empty_list_when_none(client):
+    c, _ = client
+    resp = c.get("/api/patients/p1/chat-logs")
+    assert resp.status_code == 200
+    assert resp.get_json() == []
+
+
+def test_post_patient_survey_saves_to_chat_logs(client):
+    c, store_path = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    resp = c.post(
+        "/api/patients/p1/survey",
+        data=json.dumps({"phase": "post", "answers": {"discomfort": "3", "fatigue": "4", "memo": "없음"}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.get_json() == {"ok": True}
+
+    logs = c.get("/api/patients/p1/chat-logs").get_json()
+    assert len(logs) == 1
+    assert logs[0]["type"] == "survey"
+    assert logs[0]["phase"] == "post"
+    assert logs[0]["channel"] == "web"
+    assert logs[0]["answers"] == {"discomfort": "3", "fatigue": "4", "memo": "없음"}
+
+
+def test_post_patient_survey_forbidden_for_other_patient(client):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    resp = c.post(
+        "/api/patients/p2/survey",
+        data=json.dumps({"phase": "post", "answers": {}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 403
+
+
+def test_post_patient_survey_forbidden_for_doctor(client):
+    c, _ = client
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": ["p1"],
+        }
+
+    resp = c.post(
+        "/api/patients/p1/survey",
+        data=json.dumps({"phase": "post", "answers": {}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 403

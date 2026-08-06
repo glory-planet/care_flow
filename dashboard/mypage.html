@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Care Flow — 마이페이지</title>
+<style>
+:root {
+  --paper: #3f4d2c;
+  --paper-raised: #4a5a32;
+  --ink: #f2efe8;
+  --ink-soft: #cfbb99;
+  --bone: #e5d7c4;
+  --tan: #cfbb99;
+  --cafe: #4c3d19;
+  --line: #4a5530;
+  --font-display: "Trebuchet MS","Century Gothic",ui-rounded,"Segoe UI Rounded",sans-serif;
+  --font-body: "Segoe UI",ui-sans-serif,system-ui,sans-serif;
+  --font-stat: "Cascadia Code","SF Mono",ui-monospace,"Consolas",monospace;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--paper); color:var(--ink); font-family:var(--font-body); min-height:100vh; -webkit-font-smoothing:antialiased; }
+
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:18px clamp(18px,4vw,44px); border-bottom:1px solid var(--line); }
+.brand { display:flex; align-items:baseline; gap:10px; }
+.brand-mark { font-family:var(--font-display); font-size:1.5rem; color:var(--bone); text-decoration:none; }
+.topbar-actions { display:flex; align-items:center; gap:12px; }
+.back-btn { border:1px solid var(--tan); background:var(--bone); color:#4c3d19; font-weight:600; border-radius:10px; padding:8px 16px; font-size:0.82rem; cursor:pointer; font-family:var(--font-body); text-decoration:none; transition:border-color .15s; }
+.back-btn:hover { border-color:#4c3d19; }
+
+.main { padding:clamp(24px,4vw,48px) clamp(18px,4vw,44px); max-width:900px; margin:0 auto; }
+.page-title { font-family:var(--font-display); font-size:1.5rem; color:var(--bone); margin-bottom:24px; }
+
+/* Profile card */
+.profile-card { background:var(--bone); border:1px solid var(--tan); border-radius:18px; padding:24px; margin-bottom:28px; }
+.profile-card h2 { font-family:var(--font-display); font-size:1.1rem; color:#354024; margin-bottom:16px; }
+.profile-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px 24px; }
+@media(max-width:600px) { .profile-grid { grid-template-columns:1fr; } }
+.profile-item { display:flex; flex-direction:column; gap:3px; }
+.profile-label { font-size:0.75rem; color:#6b5530; font-weight:600; }
+.profile-value { font-size:0.92rem; color:#354024; font-weight:600; }
+
+/* Survey chart card */
+.chart-card { background:var(--bone); border:1px solid var(--tan); border-radius:18px; padding:24px; margin-bottom:28px; }
+.chart-card h2 { font-family:var(--font-display); font-size:1.1rem; color:#354024; margin-bottom:6px; }
+.chart-sub { font-size:0.82rem; color:#6b5530; margin-bottom:16px; }
+.chart-legend { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:14px; }
+.legend-line { display:flex; align-items:center; gap:6px; font-size:0.78rem; color:#4c3d19; }
+.legend-line-color { width:20px; height:3px; border-radius:2px; }
+.chart-wrapper { background:#faf5ee; border:1px solid var(--tan); border-radius:12px; padding:16px 12px 8px; }
+#mypage-chart text { font-family:var(--font-stat); }
+#mypage-chart .x-label { font-size:11px; fill:#4c3d19; text-anchor:middle; font-weight:600; }
+#mypage-chart .dot-label { font-size:10px; text-anchor:middle; font-weight:600; }
+
+/* Stats summary */
+.stats-card { background:var(--bone); border:1px solid var(--tan); border-radius:18px; padding:24px; }
+.stats-card h2 { font-family:var(--font-display); font-size:1.1rem; color:#354024; margin-bottom:16px; }
+.stats-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+@media(max-width:600px) { .stats-grid { grid-template-columns:1fr; } }
+.stat-box { background:#faf5ee; border:1px solid var(--tan); border-radius:12px; padding:16px; text-align:center; }
+.stat-box .stat-num { font-family:var(--font-stat); font-size:1.4rem; font-weight:700; color:#354024; }
+.stat-box .stat-desc { font-size:0.78rem; color:#6b5530; margin-top:4px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <a href="/patient.html" class="brand-mark"><img src="/assets/logo.png" alt="" style="width:2.2rem;height:2.2rem;object-fit:contain;vertical-align:middle;margin-right:6px;">Care Flow</a>
+  </div>
+  <div class="topbar-actions">
+    <a href="/patient.html" class="back-btn">&larr; 돌아가기</a>
+  </div>
+</header>
+
+<main class="main">
+  <h1 class="page-title">마이페이지</h1>
+
+  <!-- 개인정보 -->
+  <section class="profile-card">
+    <h2>개인 정보</h2>
+    <div class="profile-grid" id="profile-grid"></div>
+  </section>
+
+  <!-- 문진 추이 그래프 -->
+  <section class="chart-card">
+    <h2>문진 추이 (최근 14일)</h2>
+    <p class="chart-sub">매일 문진에서 수집된 데이터를 시각화합니다</p>
+    <div class="chart-legend" id="chart-legend"></div>
+    <div class="chart-wrapper">
+      <svg id="mypage-chart" width="100%" height="240" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </section>
+
+  <!-- 통계 요약 -->
+  <section class="stats-card">
+    <h2>재활 통계</h2>
+    <div class="stats-grid" id="stats-grid"></div>
+  </section>
+</main>
+
+<script>
+// mypage.html은 환자 전용 화면이다. /api/me로 role을 확인하고, patient가 아니면
+// 서버사이드 분기 없이 클라이언트에서 로그인 화면으로 되돌린다(S3+CloudFront 정적 호스팅 컨벤션).
+async function init() {
+  const meRes = await fetch('/api/me');
+  const me = await meRes.json();
+  if (!me.ok || me.role !== 'patient') { window.location.href = '/'; return; }
+
+  const pRes = await fetch(`/api/patients/${me.patient_id}`);
+  const patient = await pRes.json();
+
+  const [sessRes, assignRes] = await Promise.all([
+    fetch(`/api/patients/${me.patient_id}/sessions`),
+    fetch(`/api/patients/${me.patient_id}/assignments`),
+  ]);
+  const sessions = await sessRes.json();
+  const assignments = await assignRes.json();
+
+  renderProfile(patient, me);
+  renderChart();
+  renderStats(sessions, assignments);
+}
+
+function renderProfile(patient, me) {
+  const grid = document.getElementById('profile-grid');
+  const items = [
+    { label: '이름', value: patient.name },
+    { label: '나이', value: patient.age ? `${patient.age}세` : '-' },
+    { label: '진단명', value: patient.diagnosis || '-' },
+    { label: '치료 시작일', value: patient.registered_at || '-' },
+    { label: '아이디', value: me.username },
+    { label: '담당 주치의', value: '김정호 선생님' },
+  ];
+  grid.innerHTML = items.map(i => `
+    <div class="profile-item">
+      <span class="profile-label">${i.label}</span>
+      <span class="profile-value">${i.value}</span>
+    </div>
+  `).join('');
+}
+
+function renderChart() {
+  const svg = document.getElementById('mypage-chart');
+  const legend = document.getElementById('chart-legend');
+  svg.innerHTML = '';
+  legend.innerHTML = '';
+
+  // 14일 데모 데이터 (문진 API가 아직 없어 프런트에서만 시각화 데모로 표시한다)
+  const surveyData = {
+    pain:  [4,3,5,4,2,6,3,2,3,4,3,2,3,2],
+    swell: [3,2,4,3,1,5,3,2,2,3,2,1,2,1],
+    mood:  [3,3,2,3,4,2,3,4,3,3,4,4,3,4],
+    sleep: [4,4,3,4,5,2,3,4,4,3,4,5,4,5],
+  };
+
+  const series = [
+    { key: 'pain',  label: '통증 (0-10)', color: '#c45544', max: 10 },
+    { key: 'swell', label: '붓기 (0-10)', color: '#e6a03e', max: 10 },
+    { key: 'mood',  label: '기분 (1-4)',  color: '#6da3a8', max: 10 },
+    { key: 'sleep', label: '수면 (1-5)',  color: '#889063', max: 10 },
+  ];
+
+  series.forEach(s => {
+    legend.innerHTML += `<span class="legend-line"><span class="legend-line-color" style="background:${s.color}"></span>${s.label}</span>`;
+  });
+
+  const width = svg.clientWidth || 700;
+  const height = 240;
+  const padLeft = 20, padRight = 20, padTop = 30, padBottom = 30;
+  const chartW = width - padLeft - padRight;
+  const chartH = height - padTop - padBottom;
+  const days = 14;
+
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+  const xStep = chartW / (days - 1);
+  const today = new Date();
+
+  for (let i = 0; i < days; i++) {
+    const d = new Date(today); d.setDate(today.getDate() - (days - 1 - i));
+    const x = padLeft + i * xStep;
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', x);
+    text.setAttribute('y', height - 6);
+    text.setAttribute('class', 'x-label');
+    text.textContent = i % 2 === 0 ? `${mm}/${dd}` : '';
+    svg.appendChild(text);
+  }
+
+  series.forEach(s => {
+    const data = surveyData[s.key];
+    const points = data.map((val, i) => {
+      const x = padLeft + i * xStep;
+      const y = padTop + chartH - ((val / s.max) * chartH);
+      return { x, y, val };
+    });
+
+    const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', pathD);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', s.color);
+    path.setAttribute('stroke-width', '2.5');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+
+    points.forEach(p => {
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('cx', p.x);
+      circle.setAttribute('cy', p.y);
+      circle.setAttribute('r', '3.5');
+      circle.setAttribute('fill', s.color);
+      svg.appendChild(circle);
+
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', p.x);
+      text.setAttribute('y', p.y - 9);
+      text.setAttribute('class', 'dot-label');
+      text.setAttribute('fill', s.color);
+      text.textContent = p.val;
+      svg.appendChild(text);
+    });
+  });
+}
+
+function renderStats(sessions, assignments) {
+  const grid = document.getElementById('stats-grid');
+  const today = new Date();
+  const totalSessions = sessions.length;
+  const reached = sessions.filter(s => s.target_reached).length;
+  const rate = totalSessions > 0 ? Math.round(reached / totalSessions * 100) : 0;
+
+  let streak = 0;
+  for (let i = 0; i < 365; i++) {
+    const d = new Date(today); d.setDate(today.getDate() - i);
+    const dayStr = d.toISOString().slice(0, 10);
+    if (sessions.some(s => (s.ended_at || '').startsWith(dayStr))) streak++;
+    else break;
+  }
+
+  grid.innerHTML = `
+    <div class="stat-box">
+      <div class="stat-num">${streak}일</div>
+      <div class="stat-desc">연속 출석</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num">${totalSessions}회</div>
+      <div class="stat-desc">총 운동 횟수</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num">${rate}%</div>
+      <div class="stat-desc">전체 달성률</div>
+    </div>
+  `;
+}
+
+init();
+</script>
+</body>
+</html>

@@ -165,7 +165,7 @@ def test_full_pre_survey_flow_then_shows_exercise_list(client):
     body = _post_skill(c, "kakao-abc", "3")
 
     text = _simple_text(body)
-    assert "스쿼트" in text
+    assert "대퇴사두근 세팅" in text
     assert "12회" in text
 
     store = load_store(store_path)
@@ -269,7 +269,7 @@ def test_exercise_completed_via_text_records_session_without_video_and_advances(
 
     text = _simple_text(body)
     assert "완료로 기록했어요" in text
-    assert "양팔원그리기" in text  # next exercise name
+    assert "발목 펌핑" in text  # next exercise name
 
     store = load_store(store_path)
     assert len(store["sessions"]) == 1
@@ -301,7 +301,7 @@ def test_exercise_video_upload_does_not_block_and_advances_immediately(client, m
 
     text = _simple_text(body)
     assert "영상 잘 받았어요" in text
-    assert "양팔원그리기" in text  # advanced immediately, did not wait for analysis
+    assert "발목 펌핑" in text  # advanced immediately, did not wait for analysis
     assert started["count"] == 1  # background job was kicked off, not run inline
 
     # No session recorded yet — analysis hasn't actually run (it's mocked as a no-op)
@@ -372,7 +372,7 @@ def test_post_survey_with_completed_video_job_shows_summary_and_records_session(
     body = _complete_post_survey(c)
 
     text = _simple_text(body)
-    assert "스쿼트" in text
+    assert "대퇴사두근 세팅" in text
     assert "14회" in text
     assert "달성" in text
 
@@ -403,7 +403,7 @@ def test_post_survey_with_undetected_video_job_starts_reshoot_flow(client, monke
 
     text = _simple_text(body)
     assert "잘 인식되지 않았어요" in text
-    assert "스쿼트" in text
+    assert "대퇴사두근 세팅" in text
 
     session_state = get_kakao_session(store_path, "kakao-abc")
     assert session_state["state"] == "reshooting"

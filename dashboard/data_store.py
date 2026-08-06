@@ -25,7 +25,7 @@ import os
 import random
 import time
 import uuid
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import boto3
@@ -247,6 +247,106 @@ def generate_unique_patient_id(path):
             return candidate
 
 
+CLINICAL_BASELINE_TEMPLATES = {
+    "shoulder": {
+        "exercisePrecaution": "수술 후 4주차까지 어깨 90도 이상 외전 금지, 무리한 당김 동작 금지",
+        "rest": 2, "activity": 5,
+        "normal_flexion": 150, "normal_extension": 40,
+        "fitness": "특별한 근력 운동 경험 없음, 평소 활동량 보통",
+    },
+    "knee": {
+        "exercisePrecaution": "체중 부하 시 통증 발생하면 즉시 중단, 무릎 완전 신전 시 무리한 힘 금지",
+        "rest": 2, "activity": 5,
+        "normal_flexion": 120, "normal_extension": 0,
+        "fitness": "주 2~3회 가벼운 걷기, 특별한 근력 운동 경험 없음",
+    },
+    "lumbar": {
+        "exercisePrecaution": "허리 굴곡 동작 및 무거운 물건 들기 금지, 하지 방사통 발생 시 즉시 운동 중단",
+        "rest": 3, "activity": 6,
+        "normal_flexion": 60, "normal_extension": 25,
+        "fitness": "장시간 앉아있는 사무직, 평소 운동량 적음",
+    },
+    "hip": {
+        "exercisePrecaution": "고관절 90도 이상 굴곡 금지, 다리 꼬기 및 내회전 동작 금지",
+        "rest": 2, "activity": 5,
+        "normal_flexion": 110, "normal_extension": 20,
+        "fitness": "수술 전 보행 시 통증으로 활동량 적었음",
+    },
+    "default": {
+        "exercisePrecaution": "통증 악화 시 즉시 운동 중단 및 주치의 상담",
+        "rest": 2, "activity": 4,
+        "normal_flexion": 120, "normal_extension": 0,
+        "fitness": "평소 활동량 보통",
+    },
+}
+
+
+def generate_clinical_baseline(diagnosis, age, joint):
+    """신규 환자 등록 시 병원 EMR에서 넘어온 것으로 가정하는 임상 baseline 데모 데이터를 만든다.
+
+    실제 병원 시스템 연동은 없으므로(hospital_rag.py 참고 — S3 Vectors 데모 데이터), 진단명/부위
+    텍스트로 카테고리를 추정해 부상 정도에 맞는 그럴듯한 값을 채운다. 주치의가 직접 입력하는 값이
+    아니라 참고용 baseline이라 '심리 상태 및 회복 의지'를 제외한 나머지는 화면에서 읽기 전용으로
+    표시된다.
+    """
+    text = f"{diagnosis or ''}{joint or ''}"
+    if "어깨" in text:
+        category = "shoulder"
+    elif "무릎" in text or "슬관절" in text:
+        category = "knee"
+    elif "요추" in text or "허리" in text or "척추" in text:
+        category = "lumbar"
+    elif "고관절" in text:
+        category = "hip"
+    else:
+        category = "default"
+    t = CLINICAL_BASELINE_TEMPLATES[category]
+
+    # 나이 짝/홀수로 성별을 결정해 환자마다 다른 값이 나오게 한다(실제 성별 데이터가
+    # 없으므로 데모용 그럴듯한 값일 뿐 — 등록 시 실제 성별을 받게 되면 이 부분은 대체 대상).
+    age_val = age or 40
+    gender = "male" if age_val % 2 == 0 else "female"
+    height, weight = (172, 72) if gender == "male" else (160, 56)
+
+    # "골격근량(kg)" 필드(키 이름은 bmi지만 화면 라벨은 골격근량)는 실측값이 없으므로,
+    # 키/체중으로 BMI를 먼저 계산한 뒤 그 BMI를 근거로 역산한다 — BMI가 표준(22)보다
+    # 높을수록 체중 대비 근육 비율이 낮아진다고 가정한 대략적인 추정치일 뿐, 실제 체성분
+    # 측정값이 들어오면 이 값은 대체 대상이다.
+    bmi_value = weight / ((height / 100) ** 2)
+    base_muscle_ratio = 0.45 if gender == "male" else 0.36
+    muscle_ratio = max(0.28, base_muscle_ratio - 0.01 * (bmi_value - 22))
+    bmi = round(weight * muscle_ratio, 1)
+
+    onset = date.today() - timedelta(days=35)
+    has_surgery = any(k in (diagnosis or "") for k in ["수술", "재건", "봉합", "치환"])
+    surgery = (onset + timedelta(days=10)).isoformat() if has_surgery else ""
+
+    # 다음 내원일: 주치의가 직접 설정하는 값이라 baseline 시점엔 등록일(오늘) + 4주를
+    # 기본값으로만 채워두고, 화면에서는 다른 baseline 필드와 달리 편집 가능하게 둔다.
+    next_visit_date = (date.today() + timedelta(days=28)).isoformat()
+
+    return {
+        "name": diagnosis or "",
+        "onset_date": onset.isoformat(),
+        "surgery": surgery,
+        "next_visit_date": next_visit_date,
+        "exercisePrecaution": t["exercisePrecaution"],
+        "rest": t["rest"],
+        "activity": t["activity"],
+        "normal_flexion": t["normal_flexion"],
+        "normal_extension": t["normal_extension"],
+        "age": age,
+        "gender": gender,
+        "height": height,
+        "weight": weight,
+        "bmi": bmi,
+        "fitness": t["fitness"],
+        "nutrition": "균형 잡힌 식사, 특이사항 없음",
+        "environment": "자택 거주, 재활 공간 확보 가능",
+        "motivation": "",
+    }
+
+
 def add_patient(path, name, age, diagnosis, joint=None):
     """신규 환자를 등록한다. id와 registration_number는 동일한 5자리 고유번호로 발급된다.
 
@@ -254,6 +354,9 @@ def add_patient(path, name, age, diagnosis, joint=None):
     넣을 수 없다 — 아직 연결 전인 신규 환자는 이 속성을 아예 생략한다(있음/없음으로 연결
     여부를 표현). 호출부(`get_patient`, `find_patient_by_registration` 등)는 `.get(...)`으로
     읽으므로 속성이 없어도 `None`으로 자연스럽게 취급된다.
+
+    등록과 동시에 임상 정보 baseline(데모 데이터)을 `clinical` 필드에 채워둔다 — 주치의가
+    임상 정보 탭을 열었을 때 병원 데이터가 이미 채워져 있고, 심리 상태만 직접 선택하게 하기 위함.
     """
     unique_id = generate_unique_patient_id(path)
     patient = {
@@ -264,9 +367,19 @@ def add_patient(path, name, age, diagnosis, joint=None):
         "joint": joint,
         "registered_at": datetime.now().date().isoformat(),
         "registration_number": unique_id,
+        "clinical": generate_clinical_baseline(diagnosis, age, joint),
     }
     _table(TABLE_PATIENTS).put_item(Item=_to_dynamo(patient))
     return {**patient, "kakao_user_id": None}
+
+
+def update_patient_clinical(path, patient_id, clinical):
+    """환자의 임상 정보(진단명, red flag, VAS, 체성분 등)를 patients 테이블의 clinical 필드에 저장한다."""
+    _table(TABLE_PATIENTS).update_item(
+        Key={"id": patient_id},
+        UpdateExpression="SET clinical = :c",
+        ExpressionAttributeValues={":c": _to_dynamo(clinical)},
+    )
 
 
 def assign_patient_to_doctor(path, doctor_username, patient_id):

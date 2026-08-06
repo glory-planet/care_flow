@@ -42,40 +42,31 @@
 
   /* ---------- Topbar ---------- */
   .topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 18px clamp(18px, 4vw, 44px);
-    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px clamp(18px, 4vw, 44px); position: sticky; top: 0; z-index: 50;
+    background: #2d3a1e; border-bottom: 1px solid #4a5530;
   }
 
   .brand { display: flex; align-items: baseline; gap: 10px; }
   .brand-mark {
     font-family: var(--font-display);
     font-size: 1.5rem;
-    color: var(--moss-700);
+    color: #e5d7c4;
     letter-spacing: 0.01em;
   }
   .brand-tag {
     font-size: 0.8rem;
-    color: var(--ink-soft);
+    color: #a89a7e;
   }
 
   .topbar-actions { display: flex; align-items: center; gap: 12px; }
 
   .logout-btn {
-    border: 1px solid var(--line);
-    background: var(--paper-raised);
-    color: #4c3d19;
-    font-weight: 600;
-    border-radius: 10px;
-    padding: 8px 16px;
-    font-size: 0.82rem;
-    font-family: var(--font-body);
-    cursor: pointer;
-    transition: border-color 0.15s ease, color 0.15s ease;
+    border: none; background: none; color: #a89a7e; font-weight: 600;
+    border-radius: 10px; padding: 8px 16px; font-size: 0.82rem;
+    font-family: var(--font-body); cursor: pointer; transition: color 0.15s;
   }
-  .logout-btn:hover { border-color: var(--bone); color: #354024; }
+  .logout-btn:hover { color: #e5d7c4; }
 
   /* ---------- Main content ---------- */
   .main {
@@ -334,7 +325,9 @@
 </div>
 
 <script>
-  // 챗봇 위젯
+  // 챗봇 위젯 (Bedrock 기반 /api/doctor/chat에 실제로 연결된다 — CareFlow_final 원본은
+  // setTimeout으로 랜덤 캔드 응답만 보여주는 데모였으나, 현재 AWS 백엔드에는 실제 LLM
+  // 호출 경로가 있으므로 그 로직을 유지하고 디자인만 새 버전을 따른다.)
   const fab = document.getElementById('chatbot-fab');
   const panel = document.getElementById('chatbot-panel');
   const msgContainer = document.getElementById('chatbot-messages');

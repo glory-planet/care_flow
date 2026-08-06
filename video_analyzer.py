@@ -39,6 +39,10 @@ DEFAULT_REST_GAP_SECONDS = 4.0
 # 프레임의 재생 시각(FPS 기반)을 계산할 수 없는 영상(메타데이터 손상 등)에 대한 대체값.
 FALLBACK_FPS = 20.0
 
+# 세트 구간을 남길 때 앞뒤로 더해주는 여유 시간(초). rep 이벤트는 반복이 "완료된" 순간에 찍히므로,
+# 패딩 없이 [start_time, end_time]만 남기면 세트 준비 동작이나 마지막 반복의 마무리 동작이 잘릴 수 있다.
+TRIM_PADDING_SECONDS = 1.0
+
 
 def download_video(url, dest_path):
     """카카오 CDN 등에서 제공하는 서명된 URL로부터 영상을 다운로드해서 dest_path에 저장한다."""
@@ -154,6 +158,56 @@ def analyze_video(video_path, exercise_key, rest_gap_seconds=DEFAULT_REST_GAP_SE
         "sets": sets,
         "rests": rests,
     }
+
+
+def keep_ranges_from_sets(sets, padding_seconds=TRIM_PADDING_SECONDS):
+    """`sets`(analyze_video 반환값)로부터 쉬는 시간을 제외하고 남길 (start, end) 구간 목록을 만든다."""
+    return [
+        (max(0.0, s["start_time"] - padding_seconds), s["end_time"] + padding_seconds)
+        for s in sets
+    ]
+
+
+def trim_video(input_path, output_path, keep_ranges):
+    """`keep_ranges`(초 단위 (start, end) 목록)에 포함된 프레임만 남긴 새 영상을 만든다.
+
+    세트 사이 쉬는 시간(rest)을 잘라내고 실제 운동 구간만 이어붙인 "AI 편집본"을 만드는 데 쓴다.
+    원본과 컨테이너를 맞추기 위해 webm(VP8) 코덱으로 쓴다 — 오디오 트랙은 없다(cv2.VideoWriter
+    한계, 이 용도로는 자세 확인만 하면 되므로 문제 없음).
+
+    반환값: 실제로 프레임을 하나라도 썼으면 True, 아니면(keep_ranges가 비었거나 영상을 못 열었으면)
+    False — 호출부는 False일 때 만들어진 출력 파일을 버려야 한다.
+    """
+    if not keep_ranges:
+        return False
+
+    cap = cv2.VideoCapture(input_path)
+    if not cap.isOpened():
+        return False
+
+    fps = _resolve_fps(cap)
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 640
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 480
+    fourcc = cv2.VideoWriter_fourcc(*"VP80")
+    writer = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
+
+    wrote_any = False
+    frame_index = 0
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            timestamp = frame_index / fps
+            frame_index += 1
+            if any(start <= timestamp <= end for start, end in keep_ranges):
+                writer.write(frame)
+                wrote_any = True
+    finally:
+        cap.release()
+        writer.release()
+
+    return wrote_any
 
 
 def delete_video_file(path):

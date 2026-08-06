@@ -121,6 +121,88 @@ def test_doctor_chat_returns_400_when_message_missing():
     assert resp["statusCode"] == 400
 
 
+def test_motivation_returns_llm_reply_for_patient(monkeypatch):
+    import dashboard.lambda_chat as lambda_chat_module
+    monkeypatch.setattr(
+        lambda_chat_module, "generate_reply",
+        lambda system_prompt, message: "오늘도 새싹이가 응원할게요!",
+    )
+
+    session_id = login_as({"username": "patient1", "role": "patient", "patient_id": "p1"})
+    event = make_event("GET /api/motivation", session_id=session_id)
+    resp = handler(event, None)
+
+    assert resp["statusCode"] == 200
+    assert response_body(resp) == {"message": "오늘도 새싹이가 응원할게요!"}
+
+
+def test_motivation_forbidden_for_non_patient():
+    session_id = login_as({"username": "doc1", "role": "doctor", "patient_ids": ["p1"]})
+    event = make_event("GET /api/motivation", session_id=session_id)
+    resp = handler(event, None)
+    assert resp["statusCode"] == 403
+
+
+def test_motivation_returns_503_when_llm_fails(monkeypatch):
+    import dashboard.lambda_chat as lambda_chat_module
+
+    def _boom(system_prompt, message):
+        raise RuntimeError("bedrock down")
+
+    monkeypatch.setattr(lambda_chat_module, "generate_reply", _boom)
+
+    session_id = login_as({"username": "patient1", "role": "patient", "patient_id": "p1"})
+    event = make_event("GET /api/motivation", session_id=session_id)
+    resp = handler(event, None)
+    assert resp["statusCode"] == 503
+
+
+def test_post_survey_saves_to_chat_logs():
+    from dashboard.data_store import get_patient_chat_logs, DEFAULT_STORE_PATH
+
+    session_id = login_as({"username": "patient1", "role": "patient", "patient_id": "p1"})
+    event = make_event(
+        "POST /api/patients/{patient_id}/survey",
+        path_params={"patient_id": "p1"},
+        body={"phase": "post", "answers": {"discomfort": "3", "fatigue": "4", "memo": "없음"}},
+        session_id=session_id,
+    )
+    resp = handler(event, None)
+
+    assert resp["statusCode"] == 200
+    assert response_body(resp) == {"ok": True}
+
+    logs = get_patient_chat_logs(DEFAULT_STORE_PATH, "p1")
+    assert len(logs) == 1
+    assert logs[0]["type"] == "survey"
+    assert logs[0]["phase"] == "post"
+    assert logs[0]["answers"] == {"discomfort": "3", "fatigue": "4", "memo": "없음"}
+
+
+def test_post_survey_forbidden_for_other_patient():
+    session_id = login_as({"username": "patient1", "role": "patient", "patient_id": "p1"})
+    event = make_event(
+        "POST /api/patients/{patient_id}/survey",
+        path_params={"patient_id": "p2"},
+        body={"phase": "post", "answers": {}},
+        session_id=session_id,
+    )
+    resp = handler(event, None)
+    assert resp["statusCode"] == 403
+
+
+def test_post_survey_forbidden_for_doctor():
+    session_id = login_as({"username": "doc1", "role": "doctor", "patient_ids": ["p1"]})
+    event = make_event(
+        "POST /api/patients/{patient_id}/survey",
+        path_params={"patient_id": "p1"},
+        body={"phase": "post", "answers": {}},
+        session_id=session_id,
+    )
+    resp = handler(event, None)
+    assert resp["statusCode"] == 403
+
+
 def test_unknown_route_returns_404():
     event = make_event("GET /api/unknown")
     resp = handler(event, None)

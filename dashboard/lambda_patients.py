@@ -4,6 +4,9 @@
   GET  /api/patients
   POST /api/patients
   GET  /api/patients/{patient_id}
+  GET  /api/patients/{patient_id}/clinical
+  POST /api/patients/{patient_id}/clinical
+  GET  /api/patients/{patient_id}/chat-logs
   GET  /api/hospital-lookup/{unique_id}
   GET  /api/doctor/patients-summary
 """
@@ -15,8 +18,10 @@ from dashboard.data_store import (
     add_patient,
     assign_patient_to_doctor,
     get_patient,
+    get_patient_chat_logs,
     get_patients,
     load_store,
+    update_patient_clinical,
 )
 from dashboard.hospital_rag import lookup_patient_by_unique_id
 from dashboard.lambda_utils import json_response, parse_event, require_login
@@ -63,6 +68,25 @@ def _get_patient_detail(parsed):
     if patient is None:
         return json_response(404, {"error": "patient not found"})
     return json_response(200, patient)
+
+
+def _get_patient_chat_logs(parsed):
+    patient_id = parsed["path_params"].get("patient_id")
+    return json_response(200, get_patient_chat_logs(STORE_PATH, patient_id))
+
+
+def _get_patient_clinical(parsed):
+    patient_id = parsed["path_params"].get("patient_id")
+    patient = get_patient(STORE_PATH, patient_id)
+    if patient is None:
+        return json_response(404, {"error": "patient not found"})
+    return json_response(200, patient.get("clinical") or {})
+
+
+def _update_patient_clinical(parsed):
+    patient_id = parsed["path_params"].get("patient_id")
+    update_patient_clinical(STORE_PATH, patient_id, parsed["body"])
+    return json_response(200, {"ok": True})
 
 
 def _hospital_lookup(parsed):
@@ -140,6 +164,12 @@ def handler(event, context):
         return _register_patient(parsed)
     if route_key == "GET /api/patients/{patient_id}":
         return _get_patient_detail(parsed)
+    if route_key == "GET /api/patients/{patient_id}/clinical":
+        return _get_patient_clinical(parsed)
+    if route_key == "POST /api/patients/{patient_id}/clinical":
+        return _update_patient_clinical(parsed)
+    if route_key == "GET /api/patients/{patient_id}/chat-logs":
+        return _get_patient_chat_logs(parsed)
     if route_key == "GET /api/hospital-lookup/{unique_id}":
         return _hospital_lookup(parsed)
     if route_key == "GET /api/doctor/patients-summary":

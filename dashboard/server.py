@@ -17,19 +17,21 @@ from dashboard.data_store import (
     assign_patient_to_doctor,
     get_patient,
     get_patient_assignments,
+    get_patient_chat_logs,
     get_patient_sessions,
     get_patients,
     get_session_by_id,
     load_store,
     save_assignments,
     save_patient_assignments,
+    update_patient_clinical,
 )
 from dashboard.exercise_library import EXERCISE_NAMES
 from dashboard.hospital_rag import lookup_patient_by_unique_id
 from dashboard.kakao_skill import handle_skill_request
 from dashboard.llm_client import generate_reply
 from dashboard.video_storage import get_playback_url, upload_video
-from video_analyzer import analyze_video
+from video_analyzer import analyze_video, keep_ranges_from_sets, trim_video
 
 PATIENT_NAME = "홍은결"
 DASHBOARD_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -78,6 +80,13 @@ def patient_page():
 @app.route("/patient-detail.html")
 def patient_detail_page():
     return send_from_directory(DASHBOARD_DIR, "patient-detail.html")
+
+
+@app.route("/mypage.html")
+def mypage_page():
+    """환자 전용 마이페이지. 다른 정적 페이지와 동일하게 EC2 직접 접속 하위호환용이며,
+    인증 자체는 mypage.html 내부 스크립트가 /api/me를 호출해서 처리한다."""
+    return send_from_directory(DASHBOARD_DIR, "mypage.html")
 
 
 @app.route("/dashboard")
@@ -187,11 +196,32 @@ def upload_exercise_video():
     except Exception:
         app.logger.exception("video upload to S3 failed")
         return jsonify({"error": "upload_failed"}), 500
-    finally:
+
+    # 쉬는 시간(세트 사이 rest, 그리고 세트 앞뒤 여유 시간 밖의 구간)을 잘라낸 "AI 편집본"을 만들어서
+    # 원본과 나란히 비교할 수 있게 한다. 유지 시간(elapsed) 기반 트래커는 sets가 항상 빈 리스트라
+    # 자연히 건너뛴다.
+    trimmed_s3_key = None
+    if result["pose_detected"] and len(result["sets"]) > 0:
+        trimmed_filename = f"trimmed_{local_filename}"
+        trimmed_local_path = os.path.join(tmp_dir, trimmed_filename)
         try:
-            os.remove(local_path)
-        except OSError:
-            pass
+            keep_ranges = keep_ranges_from_sets(result["sets"])
+            if trim_video(local_path, trimmed_local_path, keep_ranges):
+                trimmed_s3_key = f"sessions/web/{session_id}/{trimmed_filename}"
+                upload_video(trimmed_local_path, trimmed_s3_key)
+        except Exception:
+            app.logger.exception("video trimming failed — 원본만 저장하고 넘어간다")
+            trimmed_s3_key = None
+        finally:
+            try:
+                os.remove(trimmed_local_path)
+            except OSError:
+                pass
+
+    try:
+        os.remove(local_path)
+    except OSError:
+        pass
 
     final_value = result["final_value"]
     target_reached = target_reps is not None and final_value >= target_reps
@@ -201,6 +231,7 @@ def upload_exercise_video():
         "started_at": started_at,
         "ended_at": datetime.now(timezone.utc).isoformat(),
         "video_path": s3_key if result["pose_detected"] else None,
+        "trimmed_video_path": trimmed_s3_key,
         "final_count": final_value,
         "target_reached": target_reached,
         "patient_id": patient_id,
@@ -230,10 +261,16 @@ def get_video(session_id):
     영상 트래픽을 직접 감당하지 않고 S3가 처리하게 한다.
     """
     session = get_session_by_id(session_id)
-    if session is None or not session.get("video_path"):
+    if session is None:
+        return jsonify({"error": "video not found"}), 404
+
+    # ?variant=trimmed 이면 쉬는 시간을 잘라낸 AI 편집본을 준다(원본과 비교 재생용).
+    variant = request.args.get("variant")
+    video_key = session.get("trimmed_video_path") if variant == "trimmed" else session.get("video_path")
+    if not video_key:
         return jsonify({"error": "video not found"}), 404
     try:
-        url = get_playback_url(session["video_path"])
+        url = get_playback_url(video_key)
     except Exception:
         app.logger.exception("failed to generate video playback url")
         return jsonify({"error": "video not found"}), 404
@@ -305,6 +342,21 @@ def get_patient_detail(patient_id):
     return jsonify(patient)
 
 
+@app.route("/api/patients/<patient_id>/clinical", methods=["GET"])
+def get_patient_clinical(patient_id):
+    patient = get_patient(STORE_PATH, patient_id)
+    if patient is None:
+        return jsonify({"error": "patient not found"}), 404
+    return jsonify(patient.get("clinical") or {})
+
+
+@app.route("/api/patients/<patient_id>/clinical", methods=["POST"])
+def post_patient_clinical(patient_id):
+    data = request.get_json(silent=True) or {}
+    update_patient_clinical(STORE_PATH, patient_id, data)
+    return jsonify({"ok": True})
+
+
 @app.route("/api/patients/<patient_id>/assignments", methods=["GET"])
 def get_patient_assignments_api(patient_id):
     today = date.today().isoformat()
@@ -352,6 +404,13 @@ PATIENT_CHAT_SYSTEM_PROMPT = (
     "당신은 재활 운동 앱 'Care Flow'의 컴패니언 캐릭터 '새싹이'입니다. "
     "환자를 따뜻하고 다정하게 격려하는 말투로 짧게 대답하세요. "
     "의학적 진단이나 처방은 하지 말고, 통증을 호소하면 주치의에게 전달하겠다고 안내하세요."
+)
+
+MOTIVATION_SYSTEM_PROMPT = (
+    "당신은 재활 운동 앱 'Care Flow'의 컴패니언 캐릭터 '새싹이'입니다. "
+    "환자가 오늘 운동을 시작하기 전에 볼, 짧고 따뜻한 응원 메시지를 한국어로 "
+    "딱 한 문장만 만들어 주세요. 이모지는 넣지 마세요(화면에서 별도 아이콘으로 표시됩니다). "
+    "30자 내외, 설명이나 따옴표 없이 메시지 문장만 출력하세요."
 )
 
 
@@ -406,6 +465,46 @@ def patient_chat():
     })
 
     return jsonify({"reply": reply})
+
+
+@app.route("/api/motivation", methods=["GET"])
+def get_motivation():
+    user = session.get("user")
+    if not user or user["role"] != "patient":
+        return jsonify({"error": "forbidden"}), 403
+
+    try:
+        reply = generate_reply(MOTIVATION_SYSTEM_PROMPT, "오늘의 응원 메시지를 만들어줘")
+    except Exception:
+        app.logger.exception("LLM call failed")
+        return jsonify({"error": "llm_unavailable"}), 503
+
+    return jsonify({"message": reply.strip()})
+
+
+@app.route("/api/patients/<patient_id>/survey", methods=["POST"])
+def post_patient_survey(patient_id):
+    """웹 환자 화면의 운동 후 문진 답변을 저장한다.
+
+    카카오톡 챗봇의 운동 후 문진(POST_SURVEY_QUESTIONS: 불편감/피로도/메모)과 동일한
+    저장 형태(type=survey, phase, answers)를 써서, 주치의 화면의 챗봇 로그 탭이 채널에
+    상관없이 같은 방식으로 보여줄 수 있게 한다.
+    """
+    user = session.get("user")
+    if not user or user["role"] != "patient" or user.get("patient_id") != patient_id:
+        return jsonify({"error": "forbidden"}), 403
+
+    data = request.get_json(silent=True) or {}
+    phase = data.get("phase") or "post"
+    answers = data.get("answers") or {}
+
+    append_chat_log(STORE_PATH, {
+        "patient_id": patient_id, "channel": "web", "role": "user",
+        "type": "survey", "phase": phase, "answers": answers,
+        "timestamp": datetime.now().isoformat(),
+    })
+
+    return jsonify({"ok": True})
 
 
 DOCTOR_CHAT_SYSTEM_PROMPT = (
@@ -489,6 +588,12 @@ def build_stats_summary(active_days, total_days, achieve_rate):
         f"최근 7일 출석률 {attend_rate}%({active_days}/{total_days}일). "
         f"최근 7일 배정 운동 달성률은 {achieve_rate}%입니다. {tail}"
     )
+
+
+@app.route("/api/patients/<patient_id>/chat-logs", methods=["GET"])
+def get_patient_chat_logs_api(patient_id):
+    """환자-새싹이 챗봇 대화 로그를 시간순으로 반환한다(주치의 화면의 챗봇 로그 탭용)."""
+    return jsonify(get_patient_chat_logs(STORE_PATH, patient_id))
 
 
 @app.route("/api/patients/<patient_id>/stats", methods=["GET"])

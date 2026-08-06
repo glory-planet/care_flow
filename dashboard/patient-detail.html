@@ -44,18 +44,19 @@
   /* ---------- Topbar ---------- */
   .topbar {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 18px clamp(18px, 4vw, 44px); border-bottom: 1px solid var(--line);
+    padding: 16px clamp(18px, 4vw, 44px); position: sticky; top: 0; z-index: 50;
+    background: #2d3a1e; border-bottom: 1px solid #4a5530;
   }
   .brand { display: flex; align-items: baseline; gap: 10px; }
-  .brand-mark { font-family: var(--font-display); font-size: 1.5rem; color: var(--moss-700); }
-  .brand-tag { font-size: 0.8rem; color: var(--ink-soft); }
+  .brand-mark { font-family: var(--font-display); font-size: 1.5rem; color: #e5d7c4; }
+  .brand-tag { font-size: 0.8rem; color: #a89a7e; }
   .topbar-actions { display: flex; align-items: center; gap: 12px; }
   .logout-btn {
-    border: 1px solid var(--line); background: var(--paper-raised); color: #4c3d19; font-weight: 600;
+    border: none; background: none; color: #a89a7e; font-weight: 600;
     border-radius: 10px; padding: 8px 16px; font-size: 0.82rem; cursor: pointer;
-    font-family: var(--font-body); transition: border-color 0.15s, color 0.15s;
+    font-family: var(--font-body); transition: color 0.15s;
   }
-  .logout-btn:hover { border-color: var(--bone); color: #354024; }
+  .logout-btn:hover { color: #e5d7c4; }
 
   /* ---------- Main ---------- */
   .main { padding: clamp(24px, 4vw, 48px) clamp(18px, 4vw, 44px); max-width: 1000px; margin: 0 auto; }
@@ -98,6 +99,8 @@
   .summary-label.chatbot { background: var(--moss-200); color: var(--moss-700); }
   .summary-label.video { background: var(--clay-200); color: var(--clay-600); }
   .summary-text { font-size: 0.9rem; line-height: 1.65; color: #4c3d19; }
+  .summary-link { cursor: pointer; text-decoration: underline; text-decoration-color: #cfbb99; text-underline-offset: 3px; transition: text-decoration-color .15s; }
+  .summary-link:hover { text-decoration-color: #4c3d19; }
 
   /* Attendance table */
   .attendance-section h3 { font-size: 0.95rem; color: var(--moss-900); margin-bottom: 14px; }
@@ -150,6 +153,18 @@
   .history-day .pct-label.full { background: var(--moss-200); color: var(--moss-700); }
   .history-day .pct-label.partial { background: var(--honey-200); color: var(--honey-600); }
   .history-day .pct-label.miss { background: var(--clay-200); color: var(--clay-600); }
+  .history-day .milestone-tag {
+    font-size: 0.6rem; font-weight: 700; border-radius: 4px; padding: 1px 5px; line-height: 1.4;
+  }
+  .history-day .milestone-tag.onset { background: var(--clay-200); color: var(--clay-600); }
+  .history-day .milestone-tag.surgery { background: var(--honey-200); color: var(--honey-600); }
+  .history-day .milestone-tag.treatment-start { background: var(--moss-200); color: var(--moss-700); }
+  .history-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; font-size: 0.75rem; color: var(--ink-soft); }
+  .history-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .history-legend .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .history-legend .dot.onset { background: var(--clay-600); }
+  .history-legend .dot.surgery { background: var(--honey-600); }
+  .history-legend .dot.treatment-start { background: var(--moss-700); }
 
   .day-detail { background: var(--paper-raised); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
   .day-detail h4 { font-size: 0.95rem; color: #354024; font-weight: 700; margin-bottom: 10px; }
@@ -175,6 +190,12 @@
     padding: 16px 20px; display: flex; align-items: flex-start; justify-content: space-between;
     gap: 16px;
   }
+  .chatlog-entry.highlighted, .chatlog-entry-alert-tag.highlighted { animation: highlight-pulse 2s ease; }
+  @keyframes highlight-pulse {
+    0% { box-shadow: 0 0 0 3px #e6a03e; }
+    70% { box-shadow: 0 0 0 3px #e6a03e; }
+    100% { box-shadow: none; }
+  }
   .chatlog-entry.alert {
     background: var(--clay-200); border-color: var(--clay-200);
   }
@@ -195,8 +216,23 @@
   }
   .chatlog-survey {
     background: var(--paper-raised); border: 1px solid var(--line); border-radius: 12px;
-    padding: 16px 18px; margin-top: 12px;
+    margin-top: 8px; overflow: hidden;
   }
+  .chatlog-survey-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; cursor: pointer; transition: background .1s;
+  }
+  .chatlog-survey-header:hover { background: var(--line); }
+  .chatlog-survey-header-left { display: flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 700; color: #354024; }
+  .chatlog-survey-toggle { font-size: 0.75rem; color: #4c3d19; border: 1px solid var(--tan); background: var(--tan); border-radius: 6px; padding: 3px 8px; font-weight: 600; }
+  .chatlog-survey-body { display: none; padding: 12px 16px; }
+  .chatlog-survey.open .chatlog-survey-body { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .survey-left { background: #f5f0e8; border: 1px solid var(--tan); border-radius: 10px; padding: 14px; }
+  .survey-right { background: #f5f0e8; border: 1px solid var(--tan); border-radius: 10px; padding: 14px; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .survey-right-title { font-size: 0.78rem; font-weight: 700; color: #354024; margin-bottom: 8px; }
+  .chat-bubble { max-width: 90%; padding: 8px 12px; border-radius: 12px; font-size: 0.82rem; line-height: 1.4; }
+  .chat-bubble.bot { background: var(--bone); color: #354024; align-self: flex-start; border-bottom-left-radius: 4px; }
+  .chat-bubble.user { background: #354024; color: var(--bone); align-self: flex-end; border-bottom-right-radius: 4px; }
   .chatlog-survey-title {
     font-size: 0.82rem; font-weight: 700; color: #354024; margin-bottom: 10px;
     display: flex; align-items: center; gap: 6px;
@@ -226,6 +262,11 @@
   .video-player-area { margin-top: 14px; }
   .video-player-area video { width: 100%; border-radius: 12px; background: var(--moss-900); }
   .no-video-msg { font-size: 0.85rem; color: var(--ink-soft); font-style: italic; padding: 24px 0; text-align: center; }
+  .video-compare { display: flex; gap: 16px; flex-wrap: wrap; }
+  .video-compare-col { flex: 1; min-width: 220px; }
+  .video-compare-col h4 { font-size: 0.82rem; color: #354024; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .video-compare-col .tag-ai { font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #354024; color: #e5d7c4; }
+  .video-compare-note { font-size: 0.8rem; color: #5c5d4a; margin-top: 10px; }
 </style>
 <style>
   /* ---------- Assignment tab ---------- */
@@ -259,6 +300,17 @@
   }
   .assign-url input:focus { outline: none; border-color: #4c3d19; }
   .assign-url input::placeholder { color: #8a7b62; }
+  .assign-filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .assign-filter-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter-btn {
+    border: 1px solid var(--line); background: var(--paper-raised); color: #4c3d19;
+    border-radius: 999px; padding: 5px 14px; font-size: 0.76rem; font-weight: 600;
+    cursor: pointer; font-family: var(--font-body); transition: all 0.12s;
+  }
+  .filter-btn:hover { border-color: var(--moss-500); }
+  .filter-btn.active { background: var(--moss-700); color: #fff; border-color: var(--moss-700); }
+  .assign-row.filtered-out { display: none; }
+  .ex-clinical-meta { grid-column: 1 / -1; font-size: 0.74rem; color: #6b5f4d; }
   .save-btn {
     margin-top: 18px; width: 100%; border: none; border-radius: 10px; padding: 13px;
     background: var(--honey-500); color: var(--moss-900); font-weight: 700; font-size: 0.9rem;
@@ -266,6 +318,30 @@
   }
   .save-btn:hover { background: var(--honey-600); }
   .save-btn:active { transform: scale(0.99); }
+
+  /* ---------- Clinical info tab ---------- */
+  .clinical-form { display: flex; flex-direction: column; gap: 24px; }
+  .clinical-section { background: var(--bone); border: 1px solid var(--tan); border-radius: 14px; padding: 22px; }
+  .clinical-section-title { font-family: var(--font-display); font-size: 0.95rem; color: #354024; margin-bottom: 16px; font-weight: 700; }
+  .clinical-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+  .clinical-field label { font-size: 0.78rem; font-weight: 600; color: #4c3d19; }
+  .clinical-field input,
+  .clinical-field textarea,
+  .clinical-field select {
+    border: 1px solid var(--tan); border-radius: 8px; padding: 10px 12px;
+    font-size: 0.88rem; font-family: var(--font-body); background: var(--tan); color: #354024;
+  }
+  .clinical-field input:focus,
+  .clinical-field textarea:focus,
+  .clinical-field select:focus { outline: none; border-color: #4c3d19; }
+  .clinical-field textarea { resize: vertical; }
+  .clinical-field input::placeholder,
+  .clinical-field textarea::placeholder { color: #8a7b62; }
+  .clinical-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .clinical-field input[readonly],
+  .clinical-field textarea[readonly],
+  .clinical-field select:disabled { background: var(--paper-raised); color: #6b5f4d; cursor: default; }
+  .clinical-field-hint { font-size: 0.72rem; color: #8a7b62; }
 
   .toast {
     position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
@@ -295,15 +371,16 @@
   </div>
 
   <div class="tabs" id="tabs">
-    <button class="tab-btn active" data-tab="summary">주간 요약</button>
-    <button class="tab-btn" data-tab="history">히스토리</button>
+    <button class="tab-btn active" data-tab="clinical">임상 정보</button>
+    <button class="tab-btn" data-tab="assign">운동 배정</button>
+    <button class="tab-btn" data-tab="summary">주간 요약</button>
     <button class="tab-btn" data-tab="chatlog">챗봇 로그</button>
     <button class="tab-btn" data-tab="video">영상</button>
-    <button class="tab-btn" data-tab="assign">운동 배정</button>
+    <button class="tab-btn" data-tab="history">히스토리</button>
   </div>
 
   <!-- ===== 주간 요약 탭 ===== -->
-  <section class="tab-panel active" id="panel-summary">
+  <section class="tab-panel" id="panel-summary">
     <div class="summary-card">
       <span class="summary-label ai">AI 요약</span>
       <p class="summary-text" id="ai-summary">로딩 중...</p>
@@ -335,6 +412,11 @@
 
   <!-- ===== 히스토리 탭 ===== -->
   <section class="tab-panel" id="panel-history">
+    <div class="history-legend" id="history-legend">
+      <span><span class="dot onset"></span>발병일</span>
+      <span><span class="dot surgery"></span>수술일</span>
+      <span><span class="dot treatment-start"></span>치료 시작</span>
+    </div>
     <div class="cal-header-row">
       <span class="cal-dow">월</span><span class="cal-dow">화</span><span class="cal-dow">수</span>
       <span class="cal-dow">목</span><span class="cal-dow">금</span><span class="cal-dow">토</span><span class="cal-dow">일</span>
@@ -359,8 +441,137 @@
 
   <!-- ===== 운동 배정 탭 ===== -->
   <section class="tab-panel" id="panel-assign">
+    <div class="assign-filter-bar" id="assign-filter-bar">
+      <div class="assign-filter-group" id="filter-group-joint">
+        <button type="button" class="filter-btn active" data-filter-type="joint" data-filter-value="all">전체 부위</button>
+        <button type="button" class="filter-btn" data-filter-type="joint" data-filter-value="무릎">무릎</button>
+        <button type="button" class="filter-btn" data-filter-type="joint" data-filter-value="어깨">어깨</button>
+      </div>
+      <div class="assign-filter-group" id="filter-group-phase">
+        <button type="button" class="filter-btn active" data-filter-type="phase" data-filter-value="all">전체 단계</button>
+        <button type="button" class="filter-btn" data-filter-type="phase" data-filter-value="급성기">급성기</button>
+        <button type="button" class="filter-btn" data-filter-type="phase" data-filter-value="아급성기">아급성기</button>
+        <button type="button" class="filter-btn" data-filter-type="phase" data-filter-value="만성기">만성기</button>
+      </div>
+    </div>
     <div class="assign-list" id="assign-list"></div>
     <button class="save-btn" id="save-assign-btn" type="button">환자에게 배정 저장</button>
+  </section>
+
+  <!-- ===== 임상 정보 탭 ===== -->
+  <section class="tab-panel active" id="panel-clinical">
+    <p class="clinical-field-hint" style="margin-bottom: 4px;">
+      아래 정보는 병원 시스템에서 연동된 참고용 데이터입니다. "다음 내원일"과 "심리 상태 및 회복 의지"만 직접 입력해 주세요.
+    </p>
+    <div class="clinical-form" id="clinical-form">
+      <!-- 1. 필수 임상 정보 -->
+      <div class="clinical-section">
+        <h3 class="clinical-section-title">1. 필수 임상 정보 (Clinical Baseline)</h3>
+        <div class="clinical-field">
+          <label>진단명 및 수술명</label>
+          <input type="text" id="cl-name" placeholder="예: 우측 슬관절 전방십자인대 재건술">
+        </div>
+        <div class="clinical-row">
+          <div class="clinical-field">
+            <label>발병일</label>
+            <input type="date" id="cl-onset-date">
+          </div>
+          <div class="clinical-field">
+            <label>수술 일자</label>
+            <input type="date" id="cl-surgery">
+          </div>
+          <div class="clinical-field">
+            <label>다음 내원일</label>
+            <input type="date" id="cl-next-visit-date">
+          </div>
+        </div>
+        <div class="clinical-field">
+          <label>주치의 절대 금기사항 (Red Flags)</label>
+          <textarea id="cl-exercise-precaution" rows="3" placeholder="예: 수술 후 4주차까지 무릎 굴곡 90도 이상 금지, 절대 안정 및 체중 부하 금지"></textarea>
+        </div>
+        <div class="clinical-row">
+          <div class="clinical-field">
+            <label>쉴 때 통증 척도 (VAS, 0~10)</label>
+            <input type="number" id="cl-vas-rest" min="0" max="10" placeholder="0~10">
+          </div>
+          <div class="clinical-field">
+            <label>움직일 때 통증 척도 (VAS, 0~10)</label>
+            <input type="number" id="cl-vas-activity" min="0" max="10" placeholder="0~10">
+          </div>
+        </div>
+        <div class="clinical-row">
+          <div class="clinical-field">
+            <label>굴곡 목표 (ROM, 도)</label>
+            <input type="number" id="cl-flexion" min="0" max="180" placeholder="예: 120">
+          </div>
+          <div class="clinical-field">
+            <label>신전 목표 (ROM, 도)</label>
+            <input type="number" id="cl-extension" min="0" max="90" placeholder="예: 0">
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 신체 및 체성분 정보 -->
+      <div class="clinical-section">
+        <h3 class="clinical-section-title">2. 신체 및 체성분 정보 (Physical Demographics)</h3>
+        <div class="clinical-row">
+          <div class="clinical-field">
+            <label>나이</label>
+            <input type="number" id="cl-age" placeholder="세">
+          </div>
+          <div class="clinical-field">
+            <label>성별</label>
+            <select id="cl-gender">
+              <option value="">선택</option>
+              <option value="male">남성</option>
+              <option value="female">여성</option>
+            </select>
+          </div>
+        </div>
+        <div class="clinical-row">
+          <div class="clinical-field">
+            <label>키 (cm)</label>
+            <input type="number" id="cl-height" placeholder="cm">
+          </div>
+          <div class="clinical-field">
+            <label>체중 (kg)</label>
+            <input type="number" id="cl-weight" placeholder="kg">
+          </div>
+          <div class="clinical-field">
+            <label>골격근량 (kg)</label>
+            <input type="number" id="cl-bmi" placeholder="kg" step="0.1">
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 일상생활 및 신체 능력 맥락 -->
+      <div class="clinical-section">
+        <h3 class="clinical-section-title">3. 일상생활 및 신체 능력 (Lifestyle & Fitness)</h3>
+        <div class="clinical-field">
+          <label>기존 운동 수행 능력</label>
+          <textarea id="cl-fitness" rows="2" placeholder="예: 주 3회 러닝 30분, 헬스 경험 있음"></textarea>
+        </div>
+        <div class="clinical-field">
+          <label>영양 상태</label>
+          <input type="text" id="cl-nutrition" placeholder="예: 균형 잡힌 식사, 단백질 보충제 복용 중">
+        </div>
+        <div class="clinical-field">
+          <label>거주 및 운동 환경</label>
+          <input type="text" id="cl-environment" placeholder="예: 아파트 거주, 집 근처 헬스장 이용 가능">
+        </div>
+        <div class="clinical-field">
+          <label>심리 상태 및 회복 의지</label>
+          <select id="cl-motivation">
+            <option value="">선택</option>
+            <option value="high">높음 — 적극적 참여 의지</option>
+            <option value="moderate">보통 — 지시에 따름</option>
+            <option value="low">낮음 — 동기부여 필요</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="save-btn" id="save-clinical-btn" type="button">임상 정보 저장</button>
+    </div>
   </section>
 </main>
 
@@ -369,15 +580,26 @@
 <script>
 // joint/phase는 재활 단계 분류 참고용 표기다 (무릎/어깨 재활 프로토콜 표 기준).
 // 급성기(최대 보호기) -> 아급성기(중등도 보호기) -> 만성기(최소 보호기) 순으로 강도가 올라간다.
+// 18개 운동 전면 교체 (2026-08-06) — 무릎/어깨 각 9개(단계별 3개씩).
 const EXERCISE_LIBRARY = {
-  "1": { name: "스쿼트", guide: "무릎을 굽혔다 펴세요", unit: "회", guideUrl: "https://youtu.be/0YAFlev6AYg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
-  "2": { name: "양팔 원 그리기", guide: "오른팔을 옆으로 뻗고 크게 원을 그리세요", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Pendulum+Exercise+Shoulder+Rehab", joint: "어깨", phase: "급성기(최대 보호기)" },
-  "3": { name: "벽 짚고 어깨 스트레칭", guide: "벽에 팔을 대고 위아래로 밀어 올리세요", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wall+Walk+Shoulder+Rehab", joint: "어깨", phase: "아급성기(중등도 보호기)" },
-  "4": { name: "만세 자세", guide: "양팔을 머리 위로 쭉 뻗으세요", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wand+Exercise+Shoulder+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)" },
-  "5": { name: "사이드 레그 레이즈", guide: "다리를 옆으로 들어올리세요", unit: "회", guideUrl: "https://youtu.be/U4L_6JEv9Jg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
-  "6": { name: "한 발 서기 균형", guide: "한쪽 발을 들고 최대한 오래 버티세요", unit: "초", guideUrl: "", joint: "", phase: "" },
-  "7": { name: "오버헤드 스쿼트", guide: "팔을 머리 위로 든 채 스쿼트하세요", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Overhead+Press+Shoulder+Rehab", joint: "어깨", phase: "만성기(최소 보호기)" },
-  "8": { name: "잭점프", guide: "팔다리를 동시에 벌렸다 모으세요", unit: "회", guideUrl: "https://youtu.be/5rTFGRGQupI", joint: "무릎", phase: "만성기(최소 보호기)" },
+  "1": { name: "대퇴사두근 세팅", unit: "회", guideUrl: "https://youtu.be/5TUK4uT2nnw", joint: "무릎", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "최대하 수축 (MVIC 20~30%)", duration: "5~6초 수축 후 완전 이완", reps: 10, sets: 3 },
+  "2": { name: "발목 펌핑", unit: "회", guideUrl: "https://youtu.be/BrJ67g0NKqE", joint: "무릎", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "통증 없는 부드러운 수축", duration: "1~2초 수축 (지속적인 리듬)", reps: 20, sets: 3 },
+  "3": { name: "발뒤꿈치 미끄러지기", unit: "회", guideUrl: "https://youtu.be/6-anByqnKp8", joint: "무릎", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "통증 없는 가동 범위 (AAROM)", duration: "3~5초에 걸쳐 천천히 이동", reps: 10, sets: 3 },
+  "4": { name: "다각도 등척성 운동", unit: "회", guideUrl: "https://youtu.be/e60JTbTi5iY", joint: "무릎", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "최대 하중의 60~80%", duration: "각도별 6~10초 수축", reps: 10, sets: 3 },
+  "5": { name: "하지 직거상", unit: "회", guideUrl: "https://youtu.be/U4L_6JEv9Jg", joint: "무릎", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "체중 부하 또는 가벼운 모래주머니", duration: "최고점에서 3~5초 유지", reps: 10, sets: 3 },
+  "6": { name: "미니 스쿼트", unit: "회", guideUrl: "https://youtu.be/0YAFlev6AYg", joint: "무릎", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "0~40도 범위 체중 지지 (CKC)", duration: "3초 하강 3초 상승", reps: 10, sets: 3 },
+  "7": { name: "중량 스쿼트 / 레그 프레스", unit: "회", guideUrl: "https://youtu.be/8uoaYwS6iFM", joint: "무릎", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "1RM의 60~80% (점진적 과부하)", duration: "2초 하강 1초 상승", reps: 8, sets: 3 },
+  "8": { name: "런지", unit: "회", guideUrl: "https://youtu.be/xoZMv_YJtkA", joint: "무릎", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "체중 지지 또는 덤벨 부하", duration: "통제된 속도로 안정성 유지", reps: 10, sets: 3 },
+  "9": { name: "플라이오메트릭 점프", unit: "회", guideUrl: "https://youtu.be/5rTFGRGQupI", joint: "무릎", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "고강도 폭발적 파워", duration: "지면 접촉 시간을 최소화", reps: 8, sets: 3 },
+  "10": { name: "진자 운동", unit: "분", guideUrl: "https://www.youtube.com/results?search_query=Pendulum+Exercise+Shoulder+Rehab", joint: "어깨", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "능동 수축 없음 (체중 이동 이용)", duration: "1~2분간 지속적으로 흔들기", reps: 2, sets: 3 },
+  "11": { name: "다방향 등척성 수축 (벽 밀기)", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Shoulder+Isometrics+Physical+Therapy", joint: "어깨", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "최대하 수축 (MVIC 20~30%)", duration: "5~6초 수축 후 완전 이완", reps: 10, sets: 3 },
+  "12": { name: "견갑골 가볍게 모으기", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Scapular+Retraction+Exercise+Physical+Therapy", joint: "어깨", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "통증 없는 부드러운 수축", duration: "5초 유지", reps: 10, sets: 3 },
+  "13": { name: "막대 운동", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wand+Exercise+Shoulder+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "통증 없는 가동 범위 (AAROM)", duration: "끝 범위에서 3초 유지", reps: 10, sets: 3 },
+  "14": { name: "벽 타기", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wall+Walk+Shoulder+Rehab", joint: "어깨", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "능동적 관절 가동 범위 (AROM)", duration: "천천히 올리고 천천히 내림", reps: 10, sets: 3 },
+  "15": { name: "저항 밴드 내/외회전", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Shoulder+Internal+External+Rotation+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "가벼운 저항 (노란색/빨간색 밴드)", duration: "2초 당기고 3초 이완", reps: 12, sets: 3 },
+  "16": { name: "오버헤드 프레스", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Overhead+Press+Shoulder+Rehab", joint: "어깨", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "1RM의 60~80%", duration: "통제된 속도 (코어 개입)", reps: 8, sets: 3 },
+  "17": { name: "푸시업 플러스", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Push-up+Plus+Serratus+Anterior+Physical+Therapy", joint: "어깨", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "체중 부하", duration: "최고점에서 2초 유지 (전거근)", reps: 10, sets: 3 },
+  "18": { name: "PNF 대각선 패턴", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=PNF+Diagonal+Pattern+Shoulder", joint: "어깨", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "중등도 저항 밴드", duration: "스포츠/기능적 움직임 속도", reps: 10, sets: 3 },
 };
 
 const DOW_NAMES = ['일','월','화','수','목','금','토'];
@@ -388,6 +610,7 @@ let patientInfo = null;
 let allSessions = [];
 let assignments = [];
 let patientStats = {};
+let clinicalData = {};
 
 // --- Init ---
 async function init() {
@@ -405,7 +628,7 @@ async function init() {
   document.getElementById('patient-meta').textContent =
     `${patientInfo.diagnosis || ''} · 치료 시작 ${regDate} · ${patientId}`;
 
-  // Load sessions & assignments
+  // Load sessions & assignments & stats
   const [sessRes, assignRes, statsRes] = await Promise.all([
     fetch(`/api/patients/${patientId}/sessions`),
     fetch(`/api/patients/${patientId}/assignments`),
@@ -414,12 +637,26 @@ async function init() {
   allSessions = await sessRes.json();
   assignments = await assignRes.json();
   patientStats = await statsRes.json();
+  await loadChatLogs();
+  await loadClinicalData();
 
   renderSummaryTab();
   renderHistoryTab();
   renderChatlogTab();
   renderVideoTab();
   renderAssignTab();
+  lockClinicalBaselineFields();
+}
+
+// 병원 데이터(baseline)는 참고용 — 주치의는 '다음 내원일'과 '심리 상태 및 회복 의지'만 직접 입력한다.
+const CLINICAL_EDITABLE_FIELDS = new Set(['cl-motivation', 'cl-next-visit-date']);
+function lockClinicalBaselineFields() {
+  document.querySelectorAll('#clinical-form input, #clinical-form textarea, #clinical-form select')
+    .forEach((el) => {
+      if (CLINICAL_EDITABLE_FIELDS.has(el.id)) return;
+      if (el.tagName === 'SELECT') el.disabled = true;
+      else el.readOnly = true;
+    });
 }
 
 // --- Tabs ---
@@ -476,19 +713,54 @@ function renderSummaryTab() {
     bodyRow.appendChild(td);
   });
 
-  // AI Summary (서버에서 계산된 출석률/요약 사용)
+  // AI Summary (서버에서 계산된 출석률/달성률/요약 문장을 그대로 사용한다 —
+  // CareFlow_final 원본은 이 문장을 클라이언트에서 직접 계산했는데, 그 로직에는
+  // "비슷/하락 대비 크게 감소했습니다"가 항상 같은 결과를 내는 버그가 있었다.
+  // 서버(GET /api/patients/<id>/stats)가 계산한 summary가 신뢰할 수 있는 원본이다.)
   document.getElementById('ai-summary').textContent = patientStats.summary || '';
 
-  // Chatbot summary placeholder + 문진 요약
-  document.getElementById('chatbot-summary').innerHTML =
-    '<strong style="color:#8b4a3a;">[데모 데이터] </strong>' +
-    '챗봇 대화에서 이번 주 통증이 2회 언급되었습니다. 전반적으로 컨디션 양호하나 어깨 부위 불편감을 호소했습니다.' +
-    '<br><br><strong style="color:#354024;">📋 주간 문진 요약</strong><br>' +
-    '• 통증 수준: 평균 3.2/10 (전주 대비 -0.5 감소)<br>' +
-    '• 수면 질: 양호 (5일), 보통 (2일)<br>' +
-    '• 운동 전 컨디션: "괜찮음" 5회, "조금 뻣뻣함" 2회<br>' +
-    '• 운동 후 불편감: "없음" 4회, "약간 욱신" 2회, "통증 있음" 1회<br>' +
-    '• 특이사항: 8/2 운동 후 어깨 통증 호소, 8/5 수면 부족 언급';
+  // 챗봇 요약 — 실제 chat_logs(loadChatLogs로 미리 불러온 chatLogs)를 근거로 계산한다.
+  const weekCutoff = new Date();
+  weekCutoff.setUTCDate(weekCutoff.getUTCDate() - 6);
+  const weekCutoffStr = weekCutoff.toISOString().slice(0, 10);
+  const recentUserMsgs = chatLogs.filter(c => c.role === 'user' && (c.timestamp || '') >= weekCutoffStr);
+  const painMsgs = recentUserMsgs.filter(c => isPainMention(c.message));
+
+  let summaryHtml;
+  if (chatLogs.length === 0) {
+    summaryHtml = '아직 챗봇 대화 기록이 없습니다.';
+  } else if (painMsgs.length > 0) {
+    const quotes = painMsgs.slice(0, 2).map(c => `"${c.message}"`).join(', ');
+    summaryHtml =
+      `<span class="summary-link" data-goto="chatlog">챗봇 대화에서 이번 주 <strong>통증 관련 언급 ${painMsgs.length}회</strong> 확인되었습니다.</span> ` +
+      `<span class="summary-link" data-goto="chatlog">${quotes}</span>`;
+  } else {
+    summaryHtml = `이번 주 챗봇 대화(${recentUserMsgs.length}건) 중 통증 관련 언급은 없었습니다.`;
+  }
+  document.getElementById('chatbot-summary').innerHTML = summaryHtml;
+
+  // 클릭 시 챗봇 로그 탭으로 이동 + 관련 항목 하이라이트
+  document.getElementById('chatbot-summary').addEventListener('click', (e) => {
+    const link = e.target.closest('.summary-link');
+    if (!link) return;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelector('[data-tab="chatlog"]').classList.add('active');
+    document.getElementById('panel-chatlog').classList.add('active');
+
+    // 관련 엔트리 하이라이트
+    setTimeout(() => {
+      const entries = document.querySelectorAll('.chatlog-entry-alert-tag');
+      entries.forEach(el => {
+        el.classList.remove('highlighted');
+        void el.offsetWidth; // reflow
+        el.classList.add('highlighted');
+      });
+      if (entries.length > 0) {
+        entries[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 100);
+  });
 
   // Video summary placeholder
   document.getElementById('video-summary').textContent =
@@ -502,26 +774,54 @@ function renderSummaryTab() {
 function renderSurveyChart(days) {
   const svg = document.getElementById('survey-chart');
   const legend = document.getElementById('survey-legend');
+  const wrapper = document.querySelector('.survey-chart-wrapper');
   svg.innerHTML = '';
   legend.innerHTML = '';
 
-  // 데모 문진 데이터 (7일) - 모두 0~10 스케일
-  const surveyData = {
-    pain:  [3, 5, 4, 2, 6, 3, 2],    // 0~10
-    swell: [2, 4, 3, 1, 5, 3, 2],    // 0~10
-    mood:  [3, 2, 3, 4, 2, 3, 4],    // 1~4 (낮은 값)
-    sleep: [4, 3, 4, 5, 2, 3, 4],    // 1~5 (낮은 값)
-  };
+  // 실제 문진 데이터 — chatLogs 중 type==='survey'인 항목(카톡/웹 공통, 1~10 척도)만 사용한다.
+  const dayStrs = days.map(d => d.toISOString().slice(0, 10));
+  const surveyEntries = chatLogs.filter(c => c.type === 'survey' && c.answers);
 
   const series = [
-    { key: 'pain',  label: '통증 (0-10)', color: '#c45544', max: 10 },
-    { key: 'swell', label: '붓기 (0-10)',  color: '#e6a03e', max: 10 },
-    { key: 'mood',  label: '기분 (1-4)',  color: '#6da3a8', max: 10 },
-    { key: 'sleep', label: '수면 (1-5)',  color: '#889063', max: 10 },
+    { key: 'condition',  phase: 'pre',  label: '컨디션 (1-10)', color: '#6da3a8' },
+    { key: 'pain',       phase: 'pre',  label: '통증 (1-10)',   color: '#c45544' },
+    { key: 'sleep',      phase: 'pre',  label: '수면 (1-10)',   color: '#889063' },
+    { key: 'discomfort', phase: 'post', label: '불편감 (1-10)', color: '#e6a03e' },
+    { key: 'fatigue',    phase: 'post', label: '피로도 (1-10)', color: '#8a6fb0' },
   ];
 
-  // Legend
+  // 시리즈별 날짜별 값 — 같은 날 여러 건이면 가장 나중 제출값을 쓴다. 데이터 없는 날은 null.
   series.forEach(s => {
+    s.data = dayStrs.map(dayStr => {
+      const matches = surveyEntries.filter(e =>
+        e.phase === s.phase && (e.timestamp || '').startsWith(dayStr) &&
+        e.answers[s.key] !== undefined && e.answers[s.key] !== null && e.answers[s.key] !== '');
+      if (matches.length === 0) return null;
+      const val = Number(matches[matches.length - 1].answers[s.key]);
+      return Number.isFinite(val) ? val : null;
+    });
+  });
+
+  const activeSeries = series.filter(s => s.data.some(v => v !== null));
+
+  if (activeSeries.length === 0) {
+    svg.style.display = 'none';
+    let empty = wrapper.querySelector('.survey-chart-empty');
+    if (!empty) {
+      empty = document.createElement('p');
+      empty.className = 'survey-chart-empty';
+      empty.style.cssText = 'font-size:0.85rem;color:var(--ink-soft);text-align:center;padding:60px 0;';
+      wrapper.appendChild(empty);
+    }
+    empty.textContent = '최근 7일간 제출된 문진 데이터가 없습니다.';
+    return;
+  }
+  svg.style.display = '';
+  const existingEmpty = wrapper.querySelector('.survey-chart-empty');
+  if (existingEmpty) existingEmpty.remove();
+
+  // Legend — 실데이터가 있는 항목만 표시
+  activeSeries.forEach(s => {
     legend.innerHTML += `<span class="legend-line"><span class="legend-line-color" style="background:${s.color}"></span>${s.label}</span>`;
   });
 
@@ -534,6 +834,7 @@ function renderSurveyChart(days) {
   const padBottom = 30;
   const chartW = width - padLeft - padRight;
   const chartH = height - padTop - padBottom;
+  const maxVal = 10;
 
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
@@ -551,29 +852,35 @@ function renderSurveyChart(days) {
     svg.appendChild(text);
   });
 
-  // Draw lines + dots + labels for each series
-  series.forEach(s => {
-    const data = surveyData[s.key];
-    const points = data.map((val, i) => {
+  // Draw lines + dots + labels for each series (데이터 없는 날은 건너뛰고, 끊긴 구간은 선을 잇지 않는다)
+  activeSeries.forEach(s => {
+    const points = s.data.map((val, i) => {
+      if (val === null) return null;
       const x = padLeft + i * xStep;
-      const normalized = val / s.max; // normalize to 0~1
-      const y = padTop + chartH - (normalized * chartH);
+      const y = padTop + chartH - (val / maxVal * chartH);
       return { x, y, val };
     });
 
-    // Line
-    const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', pathD);
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', s.color);
-    path.setAttribute('stroke-width', '2.5');
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(path);
-
-    // Dots + value labels
+    let pathD = '';
+    let drawing = false;
     points.forEach(p => {
+      if (p === null) { drawing = false; return; }
+      pathD += `${drawing ? 'L' : 'M'} ${p.x} ${p.y} `;
+      drawing = true;
+    });
+    if (pathD) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', pathD.trim());
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', s.color);
+      path.setAttribute('stroke-width', '2.5');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(path);
+    }
+
+    points.forEach(p => {
+      if (p === null) return;
       const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       circle.setAttribute('cx', p.x);
       circle.setAttribute('cy', p.y);
@@ -605,6 +912,10 @@ function renderHistoryTab() {
   grid.innerHTML = '';
   const assignedKeys = new Set(assignments.map(a => a.exercise_key));
 
+  const onsetDate = clinicalData.onset_date || '';
+  const surgeryDate = clinicalData.surgery || '';
+  const treatmentStartDate = clinicalData.treatment_start || patientInfo?.registered_at || '';
+
   for (let i = 0; i < 21; i++) { // 3주 = 21일
     const d = new Date(weekStart); d.setDate(weekStart.getDate() + i);
     const dayStr = d.toISOString().slice(0, 10);
@@ -614,6 +925,26 @@ function renderHistoryTab() {
     btn.dataset.date = dayStr;
 
     if (d.toDateString() === today.toDateString()) btn.classList.add('today');
+
+    // 발병일/수술일/치료 시작일 마커
+    if (dayStr === onsetDate) {
+      const tag = document.createElement('span');
+      tag.className = 'milestone-tag onset';
+      tag.textContent = '발병';
+      btn.appendChild(tag);
+    }
+    if (dayStr === surgeryDate) {
+      const tag = document.createElement('span');
+      tag.className = 'milestone-tag surgery';
+      tag.textContent = '수술';
+      btn.appendChild(tag);
+    }
+    if (dayStr === treatmentStartDate) {
+      const tag = document.createElement('span');
+      tag.className = 'milestone-tag treatment-start';
+      tag.textContent = '치료 시작';
+      btn.appendChild(tag);
+    }
 
     // 달성률 퍼센트 표시
     const daySessions = allSessions.filter(s => (s.ended_at || '').startsWith(dayStr));
@@ -681,152 +1012,123 @@ function showDayDetail(dayStr, dateObj) {
 </script>
 
 <script>
-// --- Chatbot Log Tab (weekly timeline) ---
-let chatlogDate = new Date();
+// --- Chatbot Log Tab (weekly timeline) — 실제 /api/patients/<id>/chat-logs 데이터 사용 ---
+let chatLogs = [];
+const PAIN_KEYWORDS = ['아파', '아프', '통증', '욱신', '저림', '뻐근', '불편'];
+
+function isPainMention(text) {
+  return PAIN_KEYWORDS.some(k => (text || '').includes(k));
+}
+
+async function loadChatLogs() {
+  try {
+    const res = await fetch(`/api/patients/${patientId}/chat-logs`);
+    chatLogs = res.ok ? await res.json() : [];
+  } catch (e) {
+    chatLogs = [];
+  }
+}
+
+const SURVEY_FIELD_LABELS = {
+  condition: '컨디션', pain: '통증 수준', sleep: '수면',
+  discomfort: '불편감', fatigue: '피로도', memo: '메모',
+};
+
+function renderSurveyCard(entry) {
+  const answers = entry.answers || {};
+  const phaseLabel = entry.phase === 'pre' ? '운동 전 문진' : '운동 후 문진';
+  const channelLabel = entry.channel === 'kakao' ? '카카오톡' : '웹';
+
+  const scaleAlert = ['pain', 'discomfort'].some(f => answers[f] && parseInt(answers[f], 10) >= 6);
+  const memoAlert = isPainMention(answers.memo);
+
+  const el = document.createElement('div');
+  el.className = 'chatlog-survey';
+  const rowsHtml = Object.entries(answers).map(([field, value]) => {
+    const label = SURVEY_FIELD_LABELS[field] || field;
+    return `<div class="survey-item">${label}: ${value}</div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="chatlog-survey-header">
+      <span class="chatlog-survey-header-left">📋 ${phaseLabel} (${channelLabel})${(scaleAlert || memoAlert) ? ' ⚠' : ''}</span>
+      <span class="chatlog-survey-toggle">상세 보기 ▼</span>
+    </div>
+    <div class="chatlog-survey-body" style="display:none;">${rowsHtml}</div>
+  `;
+  el.querySelector('.chatlog-survey-header').addEventListener('click', () => {
+    el.classList.toggle('open');
+    const body = el.querySelector('.chatlog-survey-body');
+    const toggle = el.querySelector('.chatlog-survey-toggle');
+    const open = el.classList.contains('open');
+    body.style.display = open ? 'block' : 'none';
+    toggle.textContent = open ? '접기 ▲' : '상세 보기 ▼';
+  });
+  return el;
+}
 
 function renderChatlogTab() {
   const timeline = document.getElementById('chatlog-timeline');
-  timeline.innerHTML = '<p style="font-size:0.78rem;font-weight:700;color:#8b4a3a;margin-bottom:12px;">[데모 데이터] 아래 챗봇 대화 기록은 실제 대화가 아닌 예시입니다.</p>';
+  timeline.innerHTML = '';
 
-  const today = new Date();
-  const entries = generateDemoChatlogEntries(today);
-
-  if (entries.length === 0) {
-    timeline.innerHTML += '<p class="chatlog-empty">최근 7일간 챗봇 대화 기록이 없습니다.</p>';
+  if (chatLogs.length === 0) {
+    timeline.innerHTML = '<p class="chatlog-empty">최근 챗봇 대화 기록이 없습니다.</p>';
     return;
   }
 
-  // 날짜별로 그룹화
+  // 날짜별로 그룹화 (timestamp: "2026-08-06T09:30:00...")
   const grouped = {};
-  entries.forEach(entry => {
-    const dateKey = entry.date.split(' ')[0]; // "MM/DD" 부분만
+  chatLogs.forEach(entry => {
+    const dateKey = (entry.timestamp || '').slice(0, 10);
+    if (!dateKey) return;
     if (!grouped[dateKey]) grouped[dateKey] = [];
     grouped[dateKey].push(entry);
   });
 
-  const DOW_SHORT = ['일','월','화','수','목','금','토'];
+  const DOW_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
 
-  Object.entries(grouped).forEach(([dateKey, dayEntries]) => {
+  Object.keys(grouped).sort().forEach((dateKey) => {
+    const dayEntries = grouped[dateKey];
     const group = document.createElement('div');
     group.className = 'chatlog-day-group';
 
-    // 날짜 헤더
-    const [mm, dd] = dateKey.split('/');
-    const dateObj = new Date(today.getFullYear(), parseInt(mm)-1, parseInt(dd));
-    const dow = DOW_SHORT[dateObj.getDay()];
+    const dateObj = new Date(dateKey + 'T00:00:00Z');
+    const mm = dateKey.slice(5, 7);
+    const dd = dateKey.slice(8, 10);
+    const dow = DOW_SHORT[dateObj.getUTCDay()];
     const header = document.createElement('div');
     header.className = 'chatlog-day-header';
     header.textContent = `${mm}월 ${dd}일 (${dow})`;
     group.appendChild(header);
 
-    // 엔트리들
-    dayEntries.forEach(entry => {
+    const bubbles = document.createElement('div');
+    bubbles.className = 'chatlog-survey-body';
+    bubbles.style.display = 'flex';
+    bubbles.style.flexDirection = 'column';
+    bubbles.style.gap = '8px';
+    bubbles.style.padding = '12px 16px';
+
+    dayEntries.forEach((entry) => {
       if (entry.type === 'survey') {
-        const el = document.createElement('div');
-        el.className = 'chatlog-survey';
-        el.innerHTML = `
-          <div class="chatlog-survey-title">📋 일일 문진</div>
-          <div class="survey-group">
-            <div class="survey-group-label">▶ 운동 전</div>
-            <div class="survey-item">컨디션: ${entry.pre.condition}</div>
-            <div class="survey-item">통증 수준: ${entry.pre.pain}</div>
-            <div class="survey-item">수면: ${entry.pre.sleep}</div>
-          </div>
-          <div class="survey-group">
-            <div class="survey-group-label">▶ 운동 후</div>
-            <div class="survey-item">불편감: ${entry.post.discomfort}</div>
-            <div class="survey-item">피로도: ${entry.post.fatigue}</div>
-            ${entry.post.memo ? `<div class="survey-item">메모: ${entry.post.memo}</div>` : ''}
-          </div>
-        `;
-        group.appendChild(el);
-      } else {
-        const el = document.createElement('div');
-        el.className = `chatlog-entry${entry.alert ? ' alert' : ''}`;
-        el.innerHTML = `
-          <div class="chatlog-entry-body">
-            ${entry.alert ? `<div class="chatlog-entry-alert-tag">\u26A0 ${entry.alertTag}</div>` : ''}
-            <div class="chatlog-entry-text">"${entry.text}"</div>
-          </div>
-          <span class="chatlog-entry-date">${entry.date.split(' ')[1] || ''}</span>
-        `;
-        group.appendChild(el);
+        bubbles.appendChild(renderSurveyCard(entry));
+        return;
       }
+      const alert = entry.role === 'user' && isPainMention(entry.message);
+      if (alert) {
+        const tag = document.createElement('div');
+        tag.className = 'chatlog-entry-alert-tag';
+        tag.textContent = '⚠ 통증 언급';
+        bubbles.appendChild(tag);
+      }
+      const bubble = document.createElement('div');
+      bubble.className = `chat-bubble ${entry.role === 'user' ? 'user' : 'bot'}`;
+      bubble.textContent = entry.message || '';
+      bubbles.appendChild(bubble);
     });
 
+    group.appendChild(bubbles);
     timeline.appendChild(group);
   });
-}
-
-function generateDemoChatlogEntries(today) {
-  // 세션 기반으로 데모 챗봇 대화 + 문진 생성
-  const entries = [];
-  const days = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(today); d.setDate(today.getDate() - i); days.push(d);
-  }
-
-  // 데모 문진 데이터
-  const demoSurveys = [
-    { pre: { condition: '괜찮음', pain: '1/10', sleep: '양호 (7시간)' }, post: { discomfort: '없음', fatigue: '보통', memo: '무리 없이 완료' } },
-    { pre: { condition: '조금 뻣뻣함', pain: '3/10', sleep: '보통 (5시간)' }, post: { discomfort: '어깨 약간 욱신', fatigue: '높음', memo: '스트레칭 시 통증' } },
-    { pre: { condition: '괜찮음', pain: '2/10', sleep: '양호 (7시간)' }, post: { discomfort: '없음', fatigue: '낮음', memo: '' } },
-    { pre: { condition: '괜찮음', pain: '2/10', sleep: '양호 (8시간)' }, post: { discomfort: '없음', fatigue: '낮음', memo: '컨디션 좋음' } },
-    { pre: { condition: '뻣뻣함', pain: '4/10', sleep: '불량 (4시간)' }, post: { discomfort: '어깨 통증 있음', fatigue: '매우 높음', memo: '수면 부족으로 힘들었음' } },
-    { pre: { condition: '괜찮음', pain: '2/10', sleep: '양호 (6시간)' }, post: { discomfort: '약간 욱신', fatigue: '보통', memo: '' } },
-    { pre: { condition: '괜찮음', pain: '1/10', sleep: '양호 (7시간)' }, post: { discomfort: '없음', fatigue: '낮음', memo: '잘 수행함' } },
-  ];
-
-  days.forEach((d, idx) => {
-    const dayStr = d.toISOString().slice(0, 10);
-    const daySessions = allSessions.filter(s => (s.ended_at || '').startsWith(dayStr));
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-
-    if (daySessions.length > 0) {
-      const reached = daySessions.filter(s => s.target_reached);
-      if (reached.length > 0) {
-        entries.push({
-          text: '오늘 운동 다 했어요, 생각보다 할만했어요!',
-          date: `${mm}/${dd} 20:14`,
-          alert: false,
-        });
-      }
-
-      const dayNum = d.getDate();
-      if (dayNum % 3 === 0 || daySessions.some(s => !s.target_reached && s.final_count > 0)) {
-        const exName = EXERCISE_LIBRARY[daySessions[0].exercise_key]?.name || '운동';
-        entries.push({
-          text: `${exName}할 때 조금 아팠어요`,
-          date: `${mm}/${dd} 19:40`,
-          alert: true,
-          alertTag: '통증 언급',
-        });
-      }
-
-      if (daySessions.some(s => !s.target_reached)) {
-        entries.push({
-          text: '오늘도 어깨가 뻐근해서 다 못했어요',
-          date: `${mm}/${dd} 09:02`,
-          alert: true,
-          alertTag: '통증 언급',
-        });
-      }
-    }
-
-    // 문진 데이터 추가 (세션 있는 날만)
-    if (daySessions.length > 0 && demoSurveys[idx]) {
-      const survey = demoSurveys[idx];
-      entries.push({
-        type: 'survey',
-        date: `${mm}/${dd}`,
-        pre: survey.pre,
-        post: survey.post,
-      });
-    }
-  });
-
-  return entries;
 }
 
 // --- Video Tab ---
@@ -875,14 +1177,42 @@ function renderVideoTab() {
     item.addEventListener('click', () => {
       document.querySelectorAll('.video-exercise-item').forEach(el => el.classList.remove('active'));
       item.classList.add('active');
-      const videoHtml = (hasVideo && latest.session_id)
-        ? `<video controls src="/api/video/${latest.session_id}"></video>`
-        : '<p class="no-video-msg">녹화된 영상이 없습니다.</p>';
-      playerArea.innerHTML = videoHtml + renderSetBreakdown(latest);
+      playerArea.innerHTML = renderVideoPlayers(latest) + renderSetBreakdown(latest);
     });
 
     list.appendChild(item);
   });
+}
+
+// 원본 영상과, 서버가 세트 사이 쉬는 시간을 잘라낸 AI 편집본을 나란히 보여준다.
+// trimmed_video_path가 없으면(세트가 1개뿐이거나 구버전 세션) 원본만 보여준다.
+function renderVideoPlayers(session) {
+  if (!session || !session.session_id) {
+    return '<p class="no-video-msg">녹화된 영상이 없습니다.</p>';
+  }
+  if (!session.video_path) {
+    return '<p class="no-video-msg">녹화된 영상이 없습니다.</p>';
+  }
+
+  const originalHtml = `
+    <div class="video-compare-col">
+      <h4>원본 영상</h4>
+      <video controls src="/api/video/${session.session_id}"></video>
+    </div>`;
+
+  if (!session.trimmed_video_path) {
+    return `<div class="video-compare">${originalHtml}</div>`;
+  }
+
+  const restTotal = (session.rests || []).reduce((sum, r) => sum + (r.duration || 0), 0);
+  const trimmedHtml = `
+    <div class="video-compare-col">
+      <h4>AI 편집본 <span class="tag-ai">쉬는 시간 제거</span></h4>
+      <video controls src="/api/video/${session.session_id}?variant=trimmed"></video>
+    </div>`;
+
+  return `<div class="video-compare">${originalHtml}${trimmedHtml}</div>` +
+    `<p class="video-compare-note">AI가 세트 사이 쉬는 시간 약 ${restTotal.toFixed(1)}초를 자동으로 잘라냈습니다.</p>`;
 }
 
 // 서버(video_analyzer.py)가 쉬는 구간을 걸러내고 세트별로 분리한 결과를 표시한다.
@@ -910,14 +1240,19 @@ function renderAssignTab() {
 
   Object.entries(EXERCISE_LIBRARY).forEach(([key, ex]) => {
     const checked = currentKeys.has(key);
-    const reps = currentMap[key] ? currentMap[key].reps : 10;
-    const sets = currentMap[key] ? currentMap[key].sets : 3;
+    const reps = currentMap[key] ? currentMap[key].reps : (ex.reps || 10);
+    const sets = currentMap[key] ? currentMap[key].sets : (ex.sets || 3);
     const url = currentMap[key] ? (currentMap[key].url || ex.guideUrl || '') : (ex.guideUrl || '');
     const phaseTag = ex.joint
       ? `<span class="phase-tag">${ex.joint} · ${ex.phase}</span>`
       : '';
+    const clinicalMeta = ex.intensity
+      ? `<div class="ex-clinical-meta">강도: ${ex.intensity} · 진행 시간: ${ex.duration}</div>`
+      : '';
     const row = document.createElement('div');
     row.className = 'assign-row';
+    row.dataset.joint = ex.joint || '';
+    row.dataset.phase = ex.phaseShort || '';
     row.innerHTML = `
       <input type="checkbox" id="assign-${key}" data-key="${key}" ${checked ? 'checked' : ''}>
       <label for="assign-${key}">${key}. ${ex.name} ${phaseTag}</label>
@@ -925,6 +1260,7 @@ function renderAssignTab() {
         <input type="number" id="reps-${key}" value="${reps}" min="1"> <span>${ex.unit} ×</span>
         <input type="number" id="sets-${key}" value="${sets}" min="1"> <span>세트</span>
       </span>
+      ${clinicalMeta}
       <div class="assign-url">
         <label>영상 URL</label>
         <input type="url" id="url-${key}" value="${url}" placeholder="https://youtube.com/...">
@@ -932,7 +1268,33 @@ function renderAssignTab() {
     `;
     list.appendChild(row);
   });
+
+  applyAssignFilters();
 }
+
+// 관절/단계 토글로 운동 배정 목록을 필터링한다. 각 그룹(부위/단계) 안에서는 단일 선택.
+let assignFilterJoint = 'all';
+let assignFilterPhase = 'all';
+
+function applyAssignFilters() {
+  document.querySelectorAll('#assign-list .assign-row').forEach((row) => {
+    const jointMatch = assignFilterJoint === 'all' || row.dataset.joint === assignFilterJoint;
+    const phaseMatch = assignFilterPhase === 'all' || row.dataset.phase === assignFilterPhase;
+    row.classList.toggle('filtered-out', !(jointMatch && phaseMatch));
+  });
+}
+
+document.getElementById('assign-filter-bar').addEventListener('click', (e) => {
+  const btn = e.target.closest('.filter-btn');
+  if (!btn) return;
+  const { filterType, filterValue } = btn.dataset;
+  const group = document.getElementById(`filter-group-${filterType}`);
+  group.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (filterType === 'joint') assignFilterJoint = filterValue;
+  else assignFilterPhase = filterValue;
+  applyAssignFilters();
+});
 
 document.getElementById('save-assign-btn').addEventListener('click', async () => {
   const newAssignments = [];
@@ -976,6 +1338,71 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
   window.location.href = '/';
 });
 
+// --- Clinical Info Tab ---
+async function loadClinicalData() {
+  try {
+    const res = await fetch(`/api/patients/${patientId}/clinical`);
+    if (res.ok) {
+      const data = await res.json();
+      clinicalData = data;
+      if (data.name) document.getElementById('cl-name').value = data.name;
+      if (data.onset_date) document.getElementById('cl-onset-date').value = data.onset_date;
+      if (data.surgery) document.getElementById('cl-surgery').value = data.surgery;
+      if (data.next_visit_date) document.getElementById('cl-next-visit-date').value = data.next_visit_date;
+      if (data.exercisePrecaution) document.getElementById('cl-exercise-precaution').value = data.exercisePrecaution;
+      if (data.rest !== undefined && data.rest !== null) document.getElementById('cl-vas-rest').value = data.rest;
+      if (data.activity !== undefined && data.activity !== null) document.getElementById('cl-vas-activity').value = data.activity;
+      if (data.normal_flexion !== undefined && data.normal_flexion !== null) document.getElementById('cl-flexion').value = data.normal_flexion;
+      if (data.normal_extension !== undefined && data.normal_extension !== null) document.getElementById('cl-extension').value = data.normal_extension;
+      if (data.age) document.getElementById('cl-age').value = data.age;
+      if (data.gender) document.getElementById('cl-gender').value = data.gender;
+      if (data.height) document.getElementById('cl-height').value = data.height;
+      if (data.weight) document.getElementById('cl-weight').value = data.weight;
+      if (data.bmi) document.getElementById('cl-bmi').value = data.bmi;
+      if (data.fitness) document.getElementById('cl-fitness').value = data.fitness;
+      if (data.nutrition) document.getElementById('cl-nutrition').value = data.nutrition;
+      if (data.environment) document.getElementById('cl-environment').value = data.environment;
+      if (data.motivation) document.getElementById('cl-motivation').value = data.motivation;
+    }
+  } catch (e) { /* API not yet implemented */ }
+}
+
+document.getElementById('save-clinical-btn').addEventListener('click', async () => {
+  const data = {
+    name: document.getElementById('cl-name').value,
+    onset_date: document.getElementById('cl-onset-date').value,
+    surgery: document.getElementById('cl-surgery').value,
+    next_visit_date: document.getElementById('cl-next-visit-date').value,
+    exercisePrecaution: document.getElementById('cl-exercise-precaution').value,
+    rest: parseInt(document.getElementById('cl-vas-rest').value) || null,
+    activity: parseInt(document.getElementById('cl-vas-activity').value) || null,
+    normal_flexion: parseInt(document.getElementById('cl-flexion').value) || null,
+    normal_extension: parseInt(document.getElementById('cl-extension').value) || null,
+    age: parseInt(document.getElementById('cl-age').value) || null,
+    gender: document.getElementById('cl-gender').value,
+    height: parseInt(document.getElementById('cl-height').value) || null,
+    weight: parseInt(document.getElementById('cl-weight').value) || null,
+    bmi: parseFloat(document.getElementById('cl-bmi').value) || null,
+    fitness: document.getElementById('cl-fitness').value,
+    nutrition: document.getElementById('cl-nutrition').value,
+    environment: document.getElementById('cl-environment').value,
+    motivation: document.getElementById('cl-motivation').value,
+    treatment_start: clinicalData.treatment_start || null,
+  };
+
+  try {
+    const res = await fetch(`/api/patients/${patientId}/clinical`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (res.ok) showToast('임상 정보가 저장되었습니다.');
+    else showToast('저장에 실패했습니다.');
+  } catch (e) {
+    showToast('서버 연결에 실패했습니다.');
+  }
+});
+
 // --- Start ---
 init();
 </script>
@@ -1010,6 +1437,8 @@ init();
 </div>
 
 <script>
+// 이 두 번째 챗봇 위젯도 /api/doctor/chat에 실제로 연결된다(patient_id를 함께 보내
+// 이 환자로 컨텍스트를 좁힌다) — CareFlow_final 원본은 setTimeout 캔드 응답이었다.
 (function() {
   const fab = document.getElementById('chatbot-fab');
   const panel = document.getElementById('chatbot-panel');

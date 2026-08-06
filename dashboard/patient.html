@@ -45,16 +45,20 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 <body>
 <style>
 /* ---------- Topbar ---------- */
-.topbar { display:flex; align-items:center; justify-content:space-between; padding:18px clamp(18px,4vw,44px); border-bottom:1px solid #4a5530; }
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:16px clamp(18px,4vw,44px); position:sticky; top:0; z-index:50; background:#2d3a1e; border-bottom:1px solid #4a5530; }
 .brand { display:flex; align-items:baseline; gap:10px; }
-.brand-mark { font-family:var(--font-display); font-size:1.5rem; color:var(--bone); }
-.brand-tag { font-size:0.8rem; color:var(--tan); }
-.logout-btn { border:1px solid var(--tan); background:var(--bone); color:#4c3d19; font-weight:600; border-radius:10px; padding:8px 16px; font-size:0.82rem; cursor:pointer; font-family:var(--font-body); transition:border-color .15s,color .15s; }
-.logout-btn:hover { border-color:#4c3d19; color:#354024; }
+.brand-mark { font-family:var(--font-display); font-size:1.5rem; color:#e5d7c4; }
+.brand-tag { font-size:0.8rem; color:#a89a7e; }
+.topbar-actions { display:flex; align-items:center; gap:10px; }
+.logout-btn { border:none; background:none; color:#a89a7e; font-weight:600; border-radius:10px; padding:8px 16px; font-size:0.82rem; cursor:pointer; font-family:var(--font-body); transition:color .15s; }
+.logout-btn:hover { color:#e5d7c4; }
+.mypage-btn { width:38px; height:38px; border-radius:10px; border:none; background:none; color:#a89a7e; display:grid; place-items:center; text-decoration:none; transition:color .15s; }
+.mypage-btn:hover { color:#e5d7c4; }
 
 /* ---------- Layout ---------- */
 .main { padding:clamp(24px,4vw,48px) clamp(18px,4vw,44px); max-width:1100px; margin:0 auto; }
 .top-grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:32px; align-items:start; }
+.right-col { display:flex; flex-direction:column; gap:20px; }
 @media(max-width:820px) { .top-grid { grid-template-columns:1fr; } }
 
 /* ---------- 새싹이 Card ---------- */
@@ -99,6 +103,12 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 .guide-link:hover { color:var(--moss-700); text-decoration:underline; }
 .guide-link svg { width:14px; height:14px; }
 .ex-actions { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+
+/* ---------- 동기부여 메시지 ---------- */
+.motivation-card { display:flex; align-items:center; gap:14px; }
+.motivation-icon { font-size:1.4rem; flex-shrink:0; }
+.motivation-text { font-size:0.92rem; color:#354024; line-height:1.5; font-weight:700; }
+.motivation-text .loading { color:#6b5530; font-style:italic; font-weight:500; }
 .done-pill { border:none; border-radius:999px; padding:9px 14px; font-size:0.78rem; font-weight:600; background:#556543; color:var(--bone); cursor:default; }
 
 /* ---------- 히스토리 ---------- */
@@ -106,8 +116,38 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 .history-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
 .history-header h2 { font-family:var(--font-display); font-size:1.15rem; color:#354024; }
 .history-sub { font-size:0.82rem; color:#5c5d4a; margin-bottom:18px; }
-.add-event-btn { border:1px solid var(--tan); background:var(--bone); color:#4c3d19; border-radius:8px; padding:7px 14px; font-size:0.78rem; cursor:pointer; font-family:var(--font-body); }
+.add-event-btn { border:1px solid var(--tan); background:var(--bone); color:#4c3d19; border-radius:8px; padding:7px 14px; font-size:0.78rem; cursor:pointer; font-family:var(--font-body); font-weight:600; }
 .add-event-btn:hover { border-color:#4c3d19; }
+
+/* ---------- 일정 추가 모달 ---------- */
+.event-modal-backdrop { position:fixed; inset:0; background:rgba(30,40,20,.6); display:none; place-items:center; z-index:200; }
+.event-modal-backdrop.open { display:grid; }
+.event-modal { background:var(--bone); border-radius:20px; padding:28px; width:min(400px,90vw); box-shadow:0 30px 60px -20px rgba(0,0,0,.4); }
+.event-modal h3 { font-family:var(--font-display); font-size:1.1rem; color:#354024; margin-bottom:18px; }
+.event-field { display:flex; flex-direction:column; gap:5px; margin-bottom:14px; }
+.event-field label { font-size:0.78rem; font-weight:600; color:#4c3d19; }
+.event-field input, .event-field textarea, .event-field select {
+  border:1px solid var(--tan); border-radius:8px; padding:10px 12px;
+  font-size:0.88rem; font-family:var(--font-body); background:var(--tan); color:#354024;
+}
+.event-field input:focus, .event-field textarea:focus, .event-field select:focus { outline:none; border-color:#4c3d19; }
+.event-field textarea { resize:vertical; }
+.event-field input::placeholder, .event-field textarea::placeholder { color:#8a7b62; }
+.event-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.event-type-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px; }
+.event-type-btn { border:1px solid var(--tan); background:var(--tan); color:#4c3d19; border-radius:10px; padding:10px 8px; font-size:0.78rem; font-weight:600; cursor:pointer; text-align:center; transition:all .12s; font-family:var(--font-body); }
+.event-type-btn:hover { border-color:#4c3d19; }
+.event-type-btn.selected { background:#4c3d19; color:var(--bone); border-color:#4c3d19; }
+.event-type-btn .type-icon { display:block; font-size:1.2rem; margin-bottom:4px; }
+.event-actions { display:flex; gap:10px; margin-top:18px; }
+.event-actions button { flex:1; border:none; border-radius:10px; padding:12px; font-size:0.88rem; font-weight:600; cursor:pointer; font-family:var(--font-body); }
+.event-cancel-btn { background:var(--tan); color:#4c3d19; }
+.event-cancel-btn:hover { background:#c4ad88; }
+.event-save-btn { background:#4c3d19; color:var(--bone); }
+.event-save-btn:hover { background:#354024; }
+.event-options { display:flex; gap:12px; align-items:center; margin-bottom:14px; }
+.event-option { display:flex; align-items:center; gap:6px; font-size:0.8rem; color:#4c3d19; cursor:pointer; }
+.event-option input[type="checkbox"] { accent-color:#4c3d19; width:16px; height:16px; }
 .cal-header-row { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; text-align:center; margin-bottom:8px; }
 .cal-dow { font-size:0.78rem; color:#5c5d4a; font-weight:600; padding:6px 0; }
 .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
@@ -146,6 +186,17 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 /* ---------- 챗봇 위젯 ---------- */
 .chatbot-fab { position:fixed; bottom:24px; right:24px; width:56px; height:56px; border-radius:50%; background:linear-gradient(135deg,#4c3d19,#889063); color:var(--bone); border:none; cursor:pointer; display:grid; place-items:center; box-shadow:0 6px 24px -4px rgba(0,0,0,.4); z-index:100; transition:transform .12s; font-size:1.2rem; font-weight:700; }
 .chatbot-fab:hover { transform:scale(1.08); }
+/* 오늘 배정된 운동을 전부 완료하면 챗봇 아이콘에 축하 하이라이트 효과를 준다. */
+.chatbot-fab.all-done { animation: chatbot-glow 1.6s ease-in-out infinite; }
+.chatbot-badge {
+  display:none; position:absolute; top:2px; right:2px; width:13px; height:13px; border-radius:50%;
+  background:#c45544; border:2px solid var(--bone); box-shadow:0 0 0 1px rgba(0,0,0,.15);
+}
+.chatbot-badge.show { display:block; }
+@keyframes chatbot-glow {
+  0%, 100% { box-shadow: 0 6px 24px -4px rgba(0,0,0,.4), 0 0 0 0 rgba(230,160,62,.65); }
+  50% { box-shadow: 0 6px 24px -4px rgba(0,0,0,.4), 0 0 0 10px rgba(230,160,62,0); }
+}
 .chatbot-panel { position:fixed; bottom:90px; right:24px; width:340px; max-height:440px; background:var(--tan); border:1px solid var(--tan); border-radius:18px; box-shadow:0 20px 50px -12px hsl(var(--shadow)/.3); z-index:100; display:none; flex-direction:column; overflow:hidden; }
 .chatbot-panel.open { display:flex; }
 .chatbot-header { padding:14px 18px; border-bottom:1px solid #3a2e12; font-family:var(--font-display); font-size:0.95rem; color:var(--bone); background:#4c3d19; border-radius:18px 18px 0 0; display:flex; align-items:center; gap:8px; }
@@ -165,7 +216,10 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
     <a href="/patient.html" style="text-decoration:none;"><span class="brand-mark"><img src="/assets/logo.png" alt="" style="width:2.2rem;height:2.2rem;object-fit:contain;vertical-align:middle;margin-right:6px;">Care Flow</span></a>
     <span class="brand-tag" id="brand-tag">님의 재활 여정</span>
   </div>
-  <button class="logout-btn" id="logout-btn" type="button">로그아웃</button>
+  <div class="topbar-actions">
+    <a href="/mypage.html" class="mypage-btn" title="마이페이지"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></a>
+    <button class="logout-btn" id="logout-btn" type="button">로그아웃</button>
+  </div>
 </header>
 
 <main class="main">
@@ -204,11 +258,21 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
       </div>
     </section>
 
-    <!-- 오늘의 운동 -->
-    <section class="exercise-card">
-      <h2>오늘의 운동</h2>
-      <ul class="exercise-list" id="exercise-list"></ul>
-    </section>
+    <!-- 오른쪽: 오늘의 운동 + 오늘의 한마디 -->
+    <div class="right-col">
+      <section class="exercise-card">
+        <h2>오늘의 운동</h2>
+        <ul class="exercise-list" id="exercise-list"></ul>
+      </section>
+
+      <section class="exercise-card">
+        <h2>오늘의 한마디</h2>
+        <div class="motivation-card" id="motivation-card">
+          <span class="motivation-icon">🌱</span>
+          <span class="motivation-text" id="motivation-text"><span class="loading">오늘의 메시지를 불러오는 중...</span></span>
+        </div>
+      </section>
+    </div>
   </div>
 
   <!-- 히스토리 캘린더 -->
@@ -236,16 +300,59 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
   </section>
 </main>
 
+<!-- 일정 추가 모달 -->
+<div class="event-modal-backdrop" id="event-modal-backdrop">
+  <div class="event-modal">
+    <h3>📅 일정 추가</h3>
+
+    <label style="font-size:0.78rem;font-weight:600;color:#4c3d19;margin-bottom:8px;display:block;">일정 종류</label>
+    <div class="event-type-grid" id="event-type-grid">
+      <button class="event-type-btn selected" data-type="hospital"><span class="type-icon">🏥</span>병원 진료</button>
+      <button class="event-type-btn" data-type="checkup"><span class="type-icon">🩺</span>검진/검사</button>
+      <button class="event-type-btn" data-type="rehab"><span class="type-icon">💪</span>재활 목표</button>
+      <button class="event-type-btn" data-type="medication"><span class="type-icon">💊</span>약 복용</button>
+      <button class="event-type-btn" data-type="rest"><span class="type-icon">😴</span>휴식일</button>
+      <button class="event-type-btn" data-type="other"><span class="type-icon">📝</span>기타 메모</button>
+    </div>
+
+    <div class="event-field">
+      <label>내용</label>
+      <input type="text" id="event-title" placeholder="예: 정형외과 3차 진료">
+    </div>
+
+    <div class="event-row">
+      <div class="event-field">
+        <label>날짜</label>
+        <input type="date" id="event-date">
+      </div>
+      <div class="event-field">
+        <label>시간</label>
+        <input type="time" id="event-time">
+      </div>
+    </div>
+
+    <div class="event-field">
+      <label>메모 (선택)</label>
+      <textarea id="event-memo" rows="2" placeholder="추가로 기억할 내용"></textarea>
+    </div>
+
+    <div class="event-options">
+      <label class="event-option"><input type="checkbox" id="event-alarm" checked> 당일 알림</label>
+      <label class="event-option"><input type="checkbox" id="event-repeat"> 매주 반복</label>
+    </div>
+
+    <div class="event-actions">
+      <button class="event-cancel-btn" id="event-cancel-btn" type="button">취소</button>
+      <button class="event-save-btn" id="event-save-btn" type="button">저장</button>
+    </div>
+  </div>
+</div>
+
 <!-- 챗봇 위젯 -->
-<button class="chatbot-fab" id="chatbot-fab" type="button" aria-label="챗봇 열기"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></button>
+<button class="chatbot-fab" id="chatbot-fab" type="button" aria-label="챗봇 열기"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><span class="chatbot-badge" id="chatbot-badge"></span></button>
 <div class="chatbot-panel" id="chatbot-panel">
   <div class="chatbot-header">새싹이와 대화하기</div>
-  <div class="chatbot-messages" id="chatbot-messages">
-    <div class="msg bot">오늘 운동 다 끝내셨네요! 스쿼트 목표 12회 정확히게 채우셨어요 👍</div>
-    <div class="msg user">오늘은 할만했어요</div>
-    <div class="msg bot">다행이에요! 혹시 무릎에 불편한 느낌은 없었나요?</div>
-    <div class="msg user">괜찮았어요, 내일도 화이팅!</div>
-  </div>
+  <div class="chatbot-messages" id="chatbot-messages"></div>
   <div class="chatbot-input">
     <input type="text" id="chatbot-input-field" placeholder="새싹이에게 메시지 보내기">
     <button id="chatbot-send-btn" type="button">전송</button>
@@ -255,21 +362,33 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 <script>
 // joint/phase는 재활 단계 분류 참고용 표기다 (무릎/어깨 재활 프로토콜 표 기준).
 // 급성기(최대 보호기) -> 아급성기(중등도 보호기) -> 만성기(최소 보호기) 순으로 강도가 올라간다.
-// "6"(한 발 서기 균형)은 가이드 영상/단계 분류가 없어 배정 목록에서 제외됨 (2026-08-06).
+// 18개 운동 전면 교체 (2026-08-06) — 무릎/어깨 각 9개(단계별 3개씩).
 const EXERCISE_LIBRARY = {
-  "1": { name: "스쿼트", unit: "회", guideUrl: "https://youtu.be/0YAFlev6AYg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
-  "2": { name: "양팔 원 그리기", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Pendulum+Exercise+Shoulder+Rehab", joint: "어깨", phase: "급성기(최대 보호기)" },
-  "3": { name: "벽 짚고 어깨 스트레칭", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wall+Walk+Shoulder+Rehab", joint: "어깨", phase: "아급성기(중등도 보호기)" },
-  "4": { name: "만세 자세", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wand+Exercise+Shoulder+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)" },
-  "5": { name: "사이드 레그 레이즈", unit: "회", guideUrl: "https://youtu.be/U4L_6JEv9Jg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
-  "7": { name: "오버헤드 스쿼트", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Overhead+Press+Shoulder+Rehab", joint: "어깨", phase: "만성기(최소 보호기)" },
-  "8": { name: "잭점프", unit: "회", guideUrl: "https://youtu.be/5rTFGRGQupI", joint: "무릎", phase: "만성기(최소 보호기)" },
+  "1": { name: "대퇴사두근 세팅", unit: "회", guideUrl: "https://youtu.be/5TUK4uT2nnw", joint: "무릎", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "최대하 수축 (MVIC 20~30%)", duration: "5~6초 수축 후 완전 이완", reps: 10, sets: 3 },
+  "2": { name: "발목 펌핑", unit: "회", guideUrl: "https://youtu.be/BrJ67g0NKqE", joint: "무릎", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "통증 없는 부드러운 수축", duration: "1~2초 수축 (지속적인 리듬)", reps: 20, sets: 3 },
+  "3": { name: "발뒤꿈치 미끄러지기", unit: "회", guideUrl: "https://youtu.be/6-anByqnKp8", joint: "무릎", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "통증 없는 가동 범위 (AAROM)", duration: "3~5초에 걸쳐 천천히 이동", reps: 10, sets: 3 },
+  "4": { name: "다각도 등척성 운동", unit: "회", guideUrl: "https://youtu.be/e60JTbTi5iY", joint: "무릎", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "최대 하중의 60~80%", duration: "각도별 6~10초 수축", reps: 10, sets: 3 },
+  "5": { name: "하지 직거상", unit: "회", guideUrl: "https://youtu.be/U4L_6JEv9Jg", joint: "무릎", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "체중 부하 또는 가벼운 모래주머니", duration: "최고점에서 3~5초 유지", reps: 10, sets: 3 },
+  "6": { name: "미니 스쿼트", unit: "회", guideUrl: "https://youtu.be/0YAFlev6AYg", joint: "무릎", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "0~40도 범위 체중 지지 (CKC)", duration: "3초 하강 3초 상승", reps: 10, sets: 3 },
+  "7": { name: "중량 스쿼트 / 레그 프레스", unit: "회", guideUrl: "https://youtu.be/8uoaYwS6iFM", joint: "무릎", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "1RM의 60~80% (점진적 과부하)", duration: "2초 하강 1초 상승", reps: 8, sets: 3 },
+  "8": { name: "런지", unit: "회", guideUrl: "https://youtu.be/xoZMv_YJtkA", joint: "무릎", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "체중 지지 또는 덤벨 부하", duration: "통제된 속도로 안정성 유지", reps: 10, sets: 3 },
+  "9": { name: "플라이오메트릭 점프", unit: "회", guideUrl: "https://youtu.be/5rTFGRGQupI", joint: "무릎", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "고강도 폭발적 파워", duration: "지면 접촉 시간을 최소화", reps: 8, sets: 3 },
+  "10": { name: "진자 운동", unit: "분", guideUrl: "https://www.youtube.com/results?search_query=Pendulum+Exercise+Shoulder+Rehab", joint: "어깨", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "능동 수축 없음 (체중 이동 이용)", duration: "1~2분간 지속적으로 흔들기", reps: 2, sets: 3 },
+  "11": { name: "다방향 등척성 수축 (벽 밀기)", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Shoulder+Isometrics+Physical+Therapy", joint: "어깨", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "최대하 수축 (MVIC 20~30%)", duration: "5~6초 수축 후 완전 이완", reps: 10, sets: 3 },
+  "12": { name: "견갑골 가볍게 모으기", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Scapular+Retraction+Exercise+Physical+Therapy", joint: "어깨", phase: "급성기(최대 보호기)", phaseShort: "급성기", intensity: "통증 없는 부드러운 수축", duration: "5초 유지", reps: 10, sets: 3 },
+  "13": { name: "막대 운동", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wand+Exercise+Shoulder+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "통증 없는 가동 범위 (AAROM)", duration: "끝 범위에서 3초 유지", reps: 10, sets: 3 },
+  "14": { name: "벽 타기", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wall+Walk+Shoulder+Rehab", joint: "어깨", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "능동적 관절 가동 범위 (AROM)", duration: "천천히 올리고 천천히 내림", reps: 10, sets: 3 },
+  "15": { name: "저항 밴드 내/외회전", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Shoulder+Internal+External+Rotation+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)", phaseShort: "아급성기", intensity: "가벼운 저항 (노란색/빨간색 밴드)", duration: "2초 당기고 3초 이완", reps: 12, sets: 3 },
+  "16": { name: "오버헤드 프레스", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Overhead+Press+Shoulder+Rehab", joint: "어깨", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "1RM의 60~80%", duration: "통제된 속도 (코어 개입)", reps: 8, sets: 3 },
+  "17": { name: "푸시업 플러스", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Push-up+Plus+Serratus+Anterior+Physical+Therapy", joint: "어깨", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "체중 부하", duration: "최고점에서 2초 유지 (전거근)", reps: 10, sets: 3 },
+  "18": { name: "PNF 대각선 패턴", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=PNF+Diagonal+Pattern+Shoulder", joint: "어깨", phase: "만성기(최소 보호기)", phaseShort: "만성기", intensity: "중등도 저항 밴드", duration: "스포츠/기능적 움직임 속도", reps: 10, sets: 3 },
 };
 
 let currentUser = null;
 let patientId = null;
 let assignments = [];
 let allSessions = [];
+let patientRegisteredAt = null;
 
 const AVATAR_STAGES = [
   { src: '/assets/avatar/stage1.png', label: '1 / 4단계 · 최대 보호기' },
@@ -279,6 +398,37 @@ const AVATAR_STAGES = [
 ];
 let currentStage = 0;
 
+// 캐릭터 성장 단계 = (등록일~다음 내원일) 전체 기간 대비 지금까지의 달성률.
+// 분모를 "오늘까지 경과일"이 아니라 "등록일~다음 내원일 전체 일수"로 고정해야, 등록 첫날
+// 운동을 다 해도 100%가 되지 않고(=바로 4단계로 점프하지 않고) 씨앗 단계부터 천천히
+// 자라난다. 반대로 중간에 여러 날을 놓치면 다음 내원일까지 남은 날로는 따라잡지 못해
+// 최고 단계에 도달하지 못할 수 있다.
+function computeStageProgress(sessions, assigns, registeredAt, nextVisitDate) {
+  if (!assigns.length || !registeredAt || !nextVisitDate) return 0;
+
+  const start = new Date(registeredAt + 'T00:00:00Z');
+  const end = new Date(nextVisitDate + 'T00:00:00Z');
+  const today = new Date();
+  const startUTC = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+  const endUTC = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
+  const todayUTC = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+
+  const totalDays = Math.max(1, Math.round((endUTC - startUTC) / 86400000) + 1);
+  const elapsedDays = Math.max(0, Math.min(totalDays, Math.round((todayUTC - startUTC) / 86400000) + 1));
+
+  const assignedKeys = new Set(assigns.map(a => a.exercise_key));
+  const total = assigns.length * totalDays; // 분모는 전체 기간 고정
+  let achieved = 0;
+  for (let i = 0; i < elapsedDays; i++) {
+    const dayStr = new Date(startUTC + i * 86400000).toISOString().slice(0, 10);
+    const reachedKeys = new Set(
+      sessions.filter(s => (s.ended_at || '').startsWith(dayStr) && s.target_reached).map(s => s.exercise_key)
+    );
+    reachedKeys.forEach(k => { if (assignedKeys.has(k)) achieved++; });
+  }
+  return total > 0 ? Math.round((achieved / total) * 100) : 0;
+}
+
 async function init() {
   const meRes = await fetch('/api/me');
   const me = await meRes.json();
@@ -287,17 +437,28 @@ async function init() {
   patientId = me.patient_id;
   document.getElementById('brand-tag').textContent = `${me.name} 님의 재활 여정`;
 
-  const [assignRes, sessRes] = await Promise.all([
+  const [assignRes, sessRes, patientRes, clinicalRes] = await Promise.all([
     fetch(`/api/patients/${patientId}/assignments`),
     fetch(`/api/patients/${patientId}/sessions`),
+    fetch(`/api/patients/${patientId}`),
+    fetch(`/api/patients/${patientId}/clinical`),
   ]);
   assignments = await assignRes.json();
   allSessions = await sessRes.json();
+  const patientInfo = await patientRes.json();
+  patientRegisteredAt = patientInfo.registered_at || null;
+  const clinical = clinicalRes.ok ? await clinicalRes.json() : {};
+
+  const progress = computeStageProgress(
+    allSessions, assignments, patientInfo.registered_at, clinical.next_visit_date
+  );
+  currentStage = progress >= 75 ? 3 : progress >= 50 ? 2 : progress >= 25 ? 1 : 0;
 
   renderExercises();
   renderCalendar();
   updateGauges();
   renderStage();
+  loadMotivation();
 }
 
 function renderStage() {
@@ -323,6 +484,29 @@ document.getElementById('stage-track').addEventListener('click', (e) => {
   const img = document.getElementById('avatar-img');
   img.src = AVATAR_STAGES[stage].src;
 });
+
+// 동기부여 메시지 로드 (/api/motivation은 Bedrock 호출이라 실패 가능 — 실패 시 기본 문구로 대체)
+async function loadMotivation() {
+  const el = document.getElementById('motivation-text');
+  try {
+    const res = await fetch('/api/motivation');
+    if (res.ok) {
+      const data = await res.json();
+      el.textContent = data.message;
+    } else {
+      // LLM 호출 실패 시 기본 메시지
+      const defaults = [
+        '꾸준히 하는 당신, 이미 충분히 잘하고 있어요!',
+        '오늘도 한 걸음 더 나아가 볼까요? 새싹이가 응원해요 🌿',
+        '작은 움직임이 큰 변화를 만듭니다. 오늘도 화이팅!',
+        '어제보다 나은 오늘을 만들어가는 중이에요 💪',
+      ];
+      el.textContent = defaults[Math.floor(Math.random() * defaults.length)];
+    }
+  } catch (e) {
+    el.textContent = '꾸준히 하는 당신, 이미 충분히 잘하고 있어요!';
+  }
+}
 
 function renderExercises() {
   const list = document.getElementById('exercise-list');
@@ -371,10 +555,23 @@ function renderExercises() {
     list.appendChild(li);
   });
 
-  // Start button handler
+  // Start button handler - 실제 웹캠 녹화 모달을 연다 (CareFlow_final 원본은 존재하지 않는
+  // /api/start-exercise를 호출하는 데모 버튼이었으나, 현재 AWS 백엔드는 브라우저 녹화 ->
+  // /api/upload-exercise-video 분석 흐름으로 동작하므로 그 실제 로직을 유지한다.)
   list.querySelectorAll('.start-btn').forEach(btn => {
     btn.addEventListener('click', () => openRecordModal(btn.dataset.key));
   });
+
+  updateChatbotHighlight();
+}
+
+// 오늘 배정된 운동을 전부 완료했으면 챗봇 아이콘에 하이라이트 + 빨간 점 알림을 준다.
+// 빨간 점은 "확인 안 한 알림" 표시라 한 번 열어서 축하 인사/문진을 받으면(celebrationShown) 사라진다.
+function updateChatbotHighlight() {
+  const allDone = assignments.length > 0 && assignments.every(a => a.completed);
+  document.getElementById('chatbot-fab').classList.toggle('all-done', allDone);
+  const badge = document.getElementById('chatbot-badge');
+  if (badge) badge.classList.toggle('show', allDone && typeof celebrationShown !== 'undefined' && !celebrationShown);
 }
 </script>
 
@@ -697,23 +894,22 @@ function renderCalendar() {
       cell.appendChild(todayTag);
     }
 
-    // Check sessions for this day (only past/today)
-    if (dateObj <= today) {
+    // Check sessions for this day (등록일 이후 ~ 오늘까지만 완료/미완료 표시)
+    const afterRegistration = !patientRegisteredAt || dayStr >= patientRegisteredAt;
+    if (dateObj <= today && afterRegistration && totalAssigned > 0) {
       const daySessions = allSessions.filter(s => (s.ended_at || '').startsWith(dayStr));
-      if (daySessions.length > 0 && totalAssigned > 0) {
-        const reached = new Set(daySessions.filter(s => s.target_reached).map(s => s.exercise_key));
-        const reachedCount = [...reached].filter(k => assignedKeys.has(k)).length;
-        const tag = document.createElement('span');
-        tag.className = 'cell-tag';
-        if (reachedCount >= totalAssigned) {
-          tag.classList.add('done');
-          tag.textContent = '운동 완료';
-        } else {
-          tag.classList.add('partial');
-          tag.textContent = '미완료';
-        }
-        cell.appendChild(tag);
+      const reached = new Set(daySessions.filter(s => s.target_reached).map(s => s.exercise_key));
+      const reachedCount = [...reached].filter(k => assignedKeys.has(k)).length;
+      const tag = document.createElement('span');
+      tag.className = 'cell-tag';
+      if (reachedCount >= totalAssigned) {
+        tag.classList.add('done');
+        tag.textContent = '운동 완료';
+      } else {
+        tag.classList.add('partial');
+        tag.textContent = '미완료';
       }
+      cell.appendChild(tag);
     }
 
     // Demo events
@@ -818,29 +1014,109 @@ function updateGauges() {
 </script>
 
 <script>
-// --- 챗봇 위젯 ---
+// --- 일정 추가 모달 ---
+const eventBackdrop = document.getElementById('event-modal-backdrop');
+const eventTypeGrid = document.getElementById('event-type-grid');
+let selectedEventType = 'hospital';
+
+document.querySelector('.add-event-btn').addEventListener('click', () => {
+  // 기본값: 오늘 날짜
+  const today = new Date();
+  document.getElementById('event-date').value = today.toISOString().slice(0, 10);
+  document.getElementById('event-time').value = '';
+  document.getElementById('event-title').value = '';
+  document.getElementById('event-memo').value = '';
+  document.getElementById('event-alarm').checked = true;
+  document.getElementById('event-repeat').checked = false;
+  eventBackdrop.classList.add('open');
+});
+
+document.getElementById('event-cancel-btn').addEventListener('click', () => {
+  eventBackdrop.classList.remove('open');
+});
+
+eventBackdrop.addEventListener('click', (e) => {
+  if (e.target === eventBackdrop) eventBackdrop.classList.remove('open');
+});
+
+eventTypeGrid.addEventListener('click', (e) => {
+  const btn = e.target.closest('.event-type-btn');
+  if (!btn) return;
+  eventTypeGrid.querySelectorAll('.event-type-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  selectedEventType = btn.dataset.type;
+});
+
+document.getElementById('event-save-btn').addEventListener('click', () => {
+  const title = document.getElementById('event-title').value.trim();
+  const date = document.getElementById('event-date').value;
+  const time = document.getElementById('event-time').value;
+  const memo = document.getElementById('event-memo').value.trim();
+  const alarm = document.getElementById('event-alarm').checked;
+  const repeat = document.getElementById('event-repeat').checked;
+
+  if (!title || !date) {
+    alert('내용과 날짜를 입력해주세요.');
+    return;
+  }
+
+  // TODO: 서버에 저장 (백엔드 연동 - 일정 API가 아직 없음)
+  console.log('Save event:', { type: selectedEventType, title, date, time, memo, alarm, repeat });
+
+  eventBackdrop.classList.remove('open');
+
+  // 캘린더에 즉시 반영 (임시 - 새로고침 시 사라짐)
+  const cells = document.querySelectorAll('.cal-cell:not(.empty)');
+  const targetDay = new Date(date).getDate();
+  cells.forEach(cell => {
+    const dayNum = cell.querySelector('.day-num');
+    if (dayNum && parseInt(dayNum.textContent) === targetDay) {
+      const tag = document.createElement('span');
+      tag.className = 'cell-tag event';
+      tag.textContent = time ? `${title} ${time}` : title;
+      cell.appendChild(tag);
+    }
+  });
+});
+
+// --- 챗봇 위젯 (Bedrock 기반 /api/chat에 실제로 연결된다) ---
 const fab = document.getElementById('chatbot-fab');
 const panel = document.getElementById('chatbot-panel');
 const msgContainer = document.getElementById('chatbot-messages');
 const inputField = document.getElementById('chatbot-input-field');
 const sendBtn = document.getElementById('chatbot-send-btn');
 
-fab.addEventListener('click', () => {
+let celebrationShown = false;
+
+fab.addEventListener('click', async () => {
   panel.classList.toggle('open');
+  document.getElementById('chatbot-badge').classList.remove('show');
   if (panel.classList.contains('open')) {
     msgContainer.scrollTop = msgContainer.scrollHeight;
     inputField.focus();
+    // 오늘 운동을 전부 끝낸 뒤 처음 여는 거면 새싹이가 먼저 축하 인사를 건네고, 이어서
+    // 카카오톡 챗봇과 동일한 운동 후 문진(불편감/피로도/메모)을 시작한다.
+    if (fab.classList.contains('all-done') && !celebrationShown) {
+      celebrationShown = true;
+      await sendMessage('오늘 배정된 운동을 모두 끝냈어요!');
+      startPostSurvey();
+    }
   }
 });
 
-sendBtn.addEventListener('click', sendMessage);
+sendBtn.addEventListener('click', () => sendMessage());
 inputField.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
 
-async function sendMessage() {
-  const text = inputField.value.trim();
+async function sendMessage(presetText) {
+  const text = presetText || inputField.value.trim();
   if (!text) return;
   appendMsg('user', text);
-  inputField.value = '';
+  if (!presetText) inputField.value = '';
+
+  if (surveyState) {
+    handleSurveyAnswer(text);
+    return;
+  }
 
   sendBtn.disabled = true;
   inputField.disabled = true;
@@ -867,6 +1143,54 @@ function appendMsg(role, text) {
   div.textContent = text;
   msgContainer.appendChild(div);
   msgContainer.scrollTop = msgContainer.scrollHeight;
+}
+
+// --- 운동 후 문진 (카카오톡 챗봇의 POST_SURVEY_QUESTIONS와 동일한 레파토리) ---
+const SURVEY_SCALE_HINT = '(1~10 사이 숫자로 답해주세요. 1: 매우 낮음, 10: 매우 높음)';
+const POST_SURVEY_QUESTIONS = [
+  ['discomfort', `운동 후 불편감은 어느 정도였나요? ${SURVEY_SCALE_HINT}`, true],
+  ['fatigue', `피로도는 어느 정도인가요? ${SURVEY_SCALE_HINT}`, true],
+  ['memo', "오늘 하고 싶은 말이나 메모가 있으면 적어주세요. 없으면 '없음'이라고 답해주세요.", false],
+];
+let surveyState = null;
+
+function isValidScaleAnswer(text) {
+  const t = text.trim();
+  return /^\d+$/.test(t) && parseInt(t, 10) >= 1 && parseInt(t, 10) <= 10;
+}
+
+function startPostSurvey() {
+  surveyState = { step: 0, answers: {} };
+  const [, question] = POST_SURVEY_QUESTIONS[0];
+  appendMsg('bot', `오늘 운동 마무리하기 전에 몇 가지 여쭤볼게요.\n\n${question}`);
+}
+
+async function handleSurveyAnswer(text) {
+  const [field, question, isScale] = POST_SURVEY_QUESTIONS[surveyState.step];
+  if (isScale && !isValidScaleAnswer(text)) {
+    appendMsg('bot', `1~10 사이 숫자로 다시 답해주세요.\n\n${question}`);
+    return;
+  }
+
+  surveyState.answers[field] = text;
+  surveyState.step += 1;
+
+  if (surveyState.step < POST_SURVEY_QUESTIONS.length) {
+    const [, nextQuestion] = POST_SURVEY_QUESTIONS[surveyState.step];
+    appendMsg('bot', nextQuestion);
+    return;
+  }
+
+  const answers = surveyState.answers;
+  surveyState = null;
+  try {
+    await fetch(`/api/patients/${patientId}/survey`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phase: 'post', answers }),
+    });
+  } catch (e) { /* 문진 저장 실패해도 화면 흐름은 막지 않는다 */ }
+  appendMsg('bot', '오늘 운동 정말 잘 하셨어요! 기록 남겨드렸습니다 🌱 다음에 또 만나요!');
 }
 
 // --- 로그아웃 ---
