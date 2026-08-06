@@ -464,12 +464,13 @@ def test_patient_chat_returns_400_when_message_empty(client):
 
 
 def _seed_patients(store_path, patients):
-    import json as _json
-    with open(store_path, "r", encoding="utf-8") as f:
-        store = _json.load(f)
-    store["patients"] = patients
-    with open(store_path, "w", encoding="utf-8") as f:
-        _json.dump(store, f, ensure_ascii=False)
+    from dashboard.data_store import _table, TABLE_PATIENTS
+    for p in patients:
+        # kakao_user_id는 GSI 파티션 키라 NULL을 넣을 수 없다 — None이면 속성을 생략한다.
+        item = dict(p)
+        if item.get("kakao_user_id") is None:
+            item.pop("kakao_user_id", None)
+        _table(TABLE_PATIENTS).put_item(Item=item)
 
 
 def test_doctor_chat_with_patient_id_scopes_context_to_that_patient(client, monkeypatch):
@@ -806,11 +807,10 @@ def test_register_patient_adds_to_doctor_patient_ids_and_updates_session(client)
             "patient_id": None, "patient_ids": [],
         }
 
-    from dashboard.data_store import load_store
-    store = load_store(store_path)
-    store["users"] = [{"username": "doc1", "role": "doctor", "name": "의사", "patient_ids": []}]
-    from dashboard.data_store import _write
-    _write(store_path, store)
+    from dashboard.data_store import load_store, _table, TABLE_USERS
+    _table(TABLE_USERS).put_item(
+        Item={"username": "doc1", "role": "doctor", "name": "의사", "patient_ids": []}
+    )
 
     resp = c.post(
         "/api/patients",

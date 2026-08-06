@@ -19,6 +19,7 @@ from dashboard.data_store import (
     get_patient_assignments,
     get_patient_sessions,
     get_patients,
+    get_session_by_id,
     load_store,
     save_assignments,
     save_patient_assignments,
@@ -203,8 +204,7 @@ def get_video(session_id):
     직접 스트리밍하지 않고 presigned GET URL(1시간 유효)로 302 리다이렉트한다 — EC2가 대용량
     영상 트래픽을 직접 감당하지 않고 S3가 처리하게 한다.
     """
-    store = load_store(STORE_PATH)
-    session = next((s for s in store["sessions"] if s["session_id"] == session_id), None)
+    session = get_session_by_id(session_id)
     if session is None or not session.get("video_path"):
         return jsonify({"error": "video not found"}), 404
     try:

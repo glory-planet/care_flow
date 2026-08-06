@@ -16,15 +16,14 @@ def client(tmp_path, monkeypatch):
 
 
 def _seed_patient(store_path, **overrides):
-    patient = {
-        "id": "52445", "name": "홍은결", "registration_number": "52445", "kakao_user_id": None,
-    }
+    from dashboard.data_store import _table, TABLE_PATIENTS
+    # kakao_user_id는 DynamoDB GSI 파티션 키라 NULL을 넣을 수 없다 — 기본값(연결 안 됨)은
+    # 속성 자체를 생략하고, override로 실제 값이 주어질 때만 채운다.
+    patient = {"id": "52445", "name": "홍은결", "registration_number": "52445"}
     patient.update(overrides)
-    with open(store_path, "r", encoding="utf-8") as f:
-        store = json.load(f)
-    store["patients"] = [patient]
-    with open(store_path, "w", encoding="utf-8") as f:
-        json.dump(store, f, ensure_ascii=False)
+    if patient.get("kakao_user_id") is None:
+        patient.pop("kakao_user_id", None)
+    _table(TABLE_PATIENTS).put_item(Item=patient)
 
 
 def _kakao_payload(kakao_user_id, utterance, callback_url=None):

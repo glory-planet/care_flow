@@ -8,6 +8,7 @@ from dashboard.data_store import (
     create_video_job,
     find_patient_by_registration,
     get_kakao_session,
+    get_patient_assignments,
     get_patient_by_kakao_id,
     get_patient_chat_logs,
     get_video_jobs,
@@ -41,7 +42,10 @@ def test_load_store_corrupted_json_returns_defaults(tmp_path):
 
 def test_save_and_reload_assignments(tmp_path):
     path = str(tmp_path / "nested" / "store.json")
-    assignments = [{"exercise_key": "1", "target_reps": 12}]
+    # DynamoDB 마이그레이션(Phase 2) 이후 assignments 테이블의 파티션 키는 patient_id다 —
+    # JSON 파일 시절엔 스키마가 없어 patient_id 없이도 저장 가능했지만, 실제 운영 코드
+    # (save_patient_assignments)는 항상 patient_id를 채워서 쓰므로 테스트도 이에 맞춘다.
+    assignments = [{"patient_id": "p1", "exercise_key": "1", "target_reps": 12}]
     save_assignments(path, assignments)
 
     store = load_store(path)
@@ -58,13 +62,14 @@ def test_append_session_preserves_existing_sessions(tmp_path):
     assert [s["session_id"] for s in store["sessions"]] == ["a", "b"]
 
 
-def test_saved_file_is_valid_json_on_disk(tmp_path):
+def test_save_assignments_persists_and_is_queryable(tmp_path):
+    """DynamoDB 마이그레이션 이후 store.json 파일 자체는 더 이상 존재하지 않으므로,
+    "파일이 유효한 JSON인지" 대신 "저장한 값을 다시 조회할 수 있는지"를 확인한다."""
     path = str(tmp_path / "store.json")
-    save_assignments(path, [{"exercise_key": "1", "target_reps": 12}])
+    save_assignments(path, [{"patient_id": "p1", "exercise_key": "1", "target_reps": 12}])
 
-    with open(path, "r", encoding="utf-8") as f:
-        raw = json.load(f)
-    assert raw["assignments"][0]["exercise_key"] == "1"
+    assignments = get_patient_assignments(path, "p1")
+    assert assignments[0]["exercise_key"] == "1"
 
 
 def test_append_chat_log_and_filter_by_patient(tmp_path):
@@ -110,16 +115,14 @@ def test_get_patient_chat_logs_limit_zero_returns_empty_list(tmp_path):
 
 
 def _seed_patient(store_path, **overrides):
-    import json as _json
-    patient = {
-        "id": "p1", "name": "홍은결", "registration_number": "4821", "kakao_user_id": None,
-    }
+    from dashboard.data_store import _table, TABLE_PATIENTS
+    # kakao_user_id는 GSI 파티션 키라 DynamoDB에 NULL로 넣을 수 없다 — 기본값(연결 안 됨)은
+    # 속성 자체를 생략하고, override로 실제 값이 주어질 때만 채운다.
+    patient = {"id": "p1", "name": "홍은결", "registration_number": "4821"}
     patient.update(overrides)
-    with open(store_path, "r", encoding="utf-8") as f:
-        store = _json.load(f)
-    store["patients"] = [patient]
-    with open(store_path, "w", encoding="utf-8") as f:
-        _json.dump(store, f, ensure_ascii=False)
+    if patient.get("kakao_user_id") is None:
+        patient.pop("kakao_user_id", None)
+    _table(TABLE_PATIENTS).put_item(Item=patient)
 
 
 def test_find_patient_by_registration_matches_name_and_number(tmp_path):
@@ -153,15 +156,13 @@ def test_link_kakao_user_sets_id_and_is_findable(tmp_path):
 def test_link_kakao_user_unlinks_previous_owner_of_same_kakao_id(tmp_path):
     path = str(tmp_path / "store.json")
     save_assignments(path, [])
-    import json as _json
-    with open(path, "r", encoding="utf-8") as f:
-        store = _json.load(f)
-    store["patients"] = [
-        {"id": "p1", "name": "홍은결", "registration_number": "4821", "kakao_user_id": "kakao-abc"},
-        {"id": "p2", "name": "박서준", "registration_number": "1936", "kakao_user_id": None},
-    ]
-    with open(path, "w", encoding="utf-8") as f:
-        _json.dump(store, f, ensure_ascii=False)
+    from dashboard.data_store import _table, TABLE_PATIENTS
+    _table(TABLE_PATIENTS).put_item(
+        Item={"id": "p1", "name": "홍은결", "registration_number": "4821", "kakao_user_id": "kakao-abc"}
+    )
+    _table(TABLE_PATIENTS).put_item(
+        Item={"id": "p2", "name": "박서준", "registration_number": "1936"}
+    )
 
     link_kakao_user(path, "p2", "kakao-abc")
 

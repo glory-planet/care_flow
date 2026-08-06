@@ -92,17 +92,19 @@ IAM: Lambda 실행 역할별로 최소권한 분리(DynamoDB 핸들러는 Dynamo
 - [~] 카카오 영상은 원래 설계상 저장하지 않고 분석 결과만 기록하는 방식(기존 결정 유지) — 이 Phase에서 변경 대상 아님
 - [ ] 기존 데모 세션의 영상(만약 `dashboard/recordings/`에 남아있다면)은 마이그레이션 대상에서 제외 — 데모 데이터라 재생성 가능하므로 스킵
 
-### Phase 2: DynamoDB 마이그레이션
+### Phase 2: DynamoDB 마이그레이션 — ✅ 완료 (2026-08-06)
 
-**대상 파일:** `dashboard/data_store.py` 전체(가장 많이 참조되는 모듈 — `server.py`, `kakao_skill.py`, `hospital_rag.py`가 전부 이 모듈의 함수를 씀)
+**대상 파일:** `dashboard/data_store.py` 전체, `tests/conftest.py`(신규), `tests/test_data_store.py`, `tests/test_kakao_skill.py`, `tests/test_server.py`
 
-- [ ] 테이블 설계: `careflow-patients`(PK: id), `careflow-assignments`(PK: patient_id, SK: exercise_key), `careflow-sessions`(PK: patient_id, SK: session_id), `careflow-chat-logs`(PK: patient_id, SK: timestamp), `careflow-kakao-sessions`(PK: kakao_user_id), `careflow-video-jobs`(PK: kakao_user_id, SK: job_id), `careflow-users`(PK: username)
-- [ ] `data_store.py`의 함수 시그니처(`load_store`, `append_session`, `get_patient_assignments` 등)는 그대로 유지하고 내부 구현만 DynamoDB 호출로 교체 — 호출부(`server.py`, `kakao_skill.py`) 수정 최소화 목적
-- [ ] 테이블별로 하나씩 옮기고 매번 `pytest` 전체 스위트 통과 확인(현재 147개 테스트가 JSON 파일 기반 픽스처를 쓰므로, DynamoDB Local 또는 `moto`로 목업 필요 — 테스트 인프라도 같이 손봐야 함)
-- [ ] 기존 `store.json`의 데모 데이터(환자 5명, 배정 14건, 세션 16건)를 이관 스크립트로 DynamoDB에 적재
-- [ ] EC2(또는 Lambda) IAM 역할에 각 테이블 `dynamodb:GetItem/PutItem/Query/UpdateItem` 정책 추가
-
-**리스크 경고:** 이 Phase가 이번 계획에서 가장 위험하다. `data_store.py`는 20개 넘는 함수가 있고 전부 다른 라우트에서 쓰인다. 하루 안에 완료하려면 **테이블 하나씩 순서대로 옮기고 그때마다 전체 테스트를 돌려서 회귀가 없는지 확인**하는 방식으로 진행해야 한다. 한 번에 다 바꾸면 실패 시 원인 추적이 어렵다.
+- [x] 테이블 7개 생성 완료: `careflow-users`(PK username), `careflow-patients`(PK id, GSI kakao_user_id-index), `careflow-assignments`(PK patient_id, SK exercise_key), `careflow-sessions`(PK patient_id, SK session_id, GSI session_id-index), `careflow-chat-logs`(PK patient_id, SK sort_key), `careflow-kakao-sessions`(PK kakao_user_id), `careflow-video-jobs`(PK kakao_user_id, SK job_id) — 전부 PAY_PER_REQUEST
+- [x] `data_store.py`의 공개 함수 시그니처를 그대로 유지하고 내부를 DynamoDB 호출로 전면 교체(`path` 인자는 호환용으로 남기되 미사용). `load_store()`는 여전히 전체 dict를 반환하되 내부적으로 7개 테이블 Scan 후 합침(데모 규모라 문제 없음)
+- [x] 겪은 이슈 3가지 해결: (1) DynamoDB의 Decimal 타입을 API 응답 전 int/float로 되돌리는 `_from_dynamo`/저장 전 float→Decimal 변환하는 `_to_dynamo` 헬퍼 추가 (2) GSI 파티션 키(`kakao_user_id`)에 NULL을 넣을 수 없어서 "연결 안 됨" 상태는 속성 자체를 생략하는 방식으로 표현, 조회 시 `.setdefault("kakao_user_id", None)`으로 호환 유지 (3) `status`가 DynamoDB 예약어라 `update_item`에 `ExpressionAttributeNames` 적용
+- [x] 테스트 인프라 전환: `tests/conftest.py` 신규 — `moto`의 `mock_aws()`로 매 테스트마다 가상 DynamoDB 테이블 7개를 자동 생성(`autouse=True` 픽스처)해서 JSON 파일 시절 `tmp_path` 격리와 동등한 효과. 기존 테스트의 `_seed_patient(s)` 헬퍼가 JSON 파일을 직접 읽고 쓰던 부분을 `_table(...).put_item(...)` 호출로 교체
+- [x] pytest 전체 151개 통과
+- [x] 기존 `store.json` 데모 데이터(사용자 4명, 환자 5명, 배정 14건, 세션 16건) 이관 스크립트로 실제 DynamoDB에 적재 완료, 조회로 검증
+- [x] EC2 IAM 역할에 `careflow-dynamodb-access` 정책 추가(`careflow-*` 테이블 및 GSI에 GetItem/PutItem/UpdateItem/DeleteItem/Query/Scan/BatchWriteItem)
+- [x] EC2 배포 후 실제 서버에 대해 8단계 smoke test(로그인, 환자등록, 배정, 조회, 카카오 신원확인 등) 전부 통과 — DynamoDB 기반으로 정상 동작 확인, 테스트 오염 데이터 정리 완료
+- [x] `get_video` 라우트가 `load_store` 전체 스캔 대신 `get_session_by_id`(GSI Query)를 쓰도록 개선
 
 ### Phase 3: KMS 암호화
 
