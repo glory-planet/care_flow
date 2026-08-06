@@ -873,15 +873,26 @@ function renderVideoTab() {
     item.addEventListener('click', () => {
       document.querySelectorAll('.video-exercise-item').forEach(el => el.classList.remove('active'));
       item.classList.add('active');
-      if (hasVideo && latest.session_id) {
-        playerArea.innerHTML = `<video controls src="/api/video/${latest.session_id}"></video>`;
-      } else {
-        playerArea.innerHTML = '<p class="no-video-msg">녹화된 영상이 없습니다.</p>';
-      }
+      const videoHtml = (hasVideo && latest.session_id)
+        ? `<video controls src="/api/video/${latest.session_id}"></video>`
+        : '<p class="no-video-msg">녹화된 영상이 없습니다.</p>';
+      playerArea.innerHTML = videoHtml + renderSetBreakdown(latest);
     });
 
     list.appendChild(item);
   });
+}
+
+// 서버(video_analyzer.py)가 쉬는 구간을 걸러내고 세트별로 분리한 결과를 표시한다.
+// 웹캠/카카오 영상 경로 모두 세션에 sets/rests가 있으면 여기 표시된다 — 없으면(구버전 세션 등) 생략.
+function renderSetBreakdown(session) {
+  if (!session || !session.sets || session.sets.length === 0) return '';
+  const setsHtml = session.sets.map((s, i) => {
+    const restAfter = (session.rests || []).find(r => r.after_set === i + 1);
+    const restHtml = restAfter ? `<span style="color:#8a7b62;font-size:0.78rem;">· 이후 ${restAfter.duration}초 휴식</span>` : '';
+    return `<div class="cal-day-item" style="margin-bottom:6px;"><span>세트 ${i + 1}: ${s.reps}회 (${s.duration}초)</span> ${restHtml}</div>`;
+  }).join('');
+  return `<div class="day-detail" style="margin-top:14px;"><h4>세트별 기록 (쉬는 시간 제외)</h4><div class="day-detail-list">${setsHtml}</div></div>`;
 }
 </script>
 

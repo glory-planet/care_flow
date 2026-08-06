@@ -19,7 +19,7 @@
 
 ### 웹 대시보드 (`dashboard/`)
 - 주치의 화면(`doctor.html`): 담당 환자 목록, 환자별 상세, 신규 환자 등록(병원 RAG 조회 자동완성), 운동 배정
-- 환자 화면(`patient.html`): 배정된 운동 목록, 웹캠 기반 운동 수행(`main.py` + MediaPipe Pose)
+- 환자 화면(`patient.html`): 배정된 운동 목록, 브라우저 MediaRecorder로 웹캠 녹화 후 서버 업로드·분석(`video_analyzer.py` + MediaPipe Pose)
 - 환자 상세(`patient-detail.html`): 세션 기록, 문진 이력
 
 ### 운동 추적 (`*_tracker.py`)
@@ -38,7 +38,7 @@ python -m dashboard.server        # 로컬 개발 서버 (Flask)
 pytest                            # 테스트 (142개)
 ```
 
-AWS 자격증명은 `~/.aws/credentials` 사용(Bedrock, S3 Vectors 호출용). 로컬 웹캠 없이는 `main.py`의 실시간 운동 추적 기능은 동작하지 않는다(카카오톡 영상 제출 경로는 무관).
+AWS 자격증명은 `~/.aws/credentials` 사용(Bedrock, S3 Vectors 호출용). `main.py`는 로컬 개발용 CLI 웹캠 도구로 남아있지만, 배포된 웹 서비스의 운동 촬영은 브라우저가 녹화하고 서버(`/api/upload-exercise-video`)가 분석하는 방식이라 서버에 카메라가 없어도 동작한다.
 
 ## 진행 이력
 

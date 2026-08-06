@@ -46,53 +46,137 @@ def test_get_patient_assignments_returns_empty_list_when_none_assigned(client):
     assert resp.get_json() == []
 
 
-def test_start_exercise_launches_subprocess_without_blocking(client):
+def _fake_video_file(name="exercise.webm"):
+    import io
+    return (io.BytesIO(b"fake webm bytes"), name)
+
+
+def test_upload_exercise_video_analyzes_and_stores_session(client, monkeypatch):
     c, store_path = client
-    save_assignments(store_path, [{"exercise_key": "1", "target_reps": 12}])
+    from dashboard.data_store import save_patient_assignments
 
-    with patch.object(server_module.subprocess, "Popen") as mock_popen:
-        resp = c.post(
-            "/api/start-exercise",
-            data=json.dumps({"exercise_key": "1"}),
-            content_type="application/json",
-        )
-        assert resp.status_code == 200
-        body = resp.get_json()
-        assert "session_id" in body
-        mock_popen.assert_called_once()
-        called_cmd = mock_popen.call_args[0][0]
-        assert "--exercise" in called_cmd
-        assert "1" in called_cmd
+    save_patient_assignments(store_path, "p1", [{"exercise_key": "1", "target_reps": 12}])
+
+    monkeypatch.setattr(
+        server_module, "analyze_video",
+        lambda path, key: {"pose_detected": True, "final_value": 14, "sets": [{"reps": 14}], "rests": []},
+    )
+    uploaded = {}
+    monkeypatch.setattr(
+        server_module, "upload_video",
+        lambda local_path, s3_key: uploaded.setdefault("key", s3_key) or s3_key,
+    )
+
+    resp = c.post(
+        "/api/upload-exercise-video",
+        data={"exercise_key": "1", "patient_id": "p1", "video": _fake_video_file()},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 201
+    body = resp.get_json()
+    assert body["final_count"] == 14
+    assert body["target_reached"] is True
+    assert body["source"] == "web_video"
+    assert body["patient_id"] == "p1"
+    assert body["sets"] == [{"reps": 14}]
+    # video_path는 이제 로컬 경로가 아니라 S3 key다 (Phase 1: S3 영상 저장)
+    assert body["video_path"] == uploaded["key"]
+    assert body["video_path"].startswith("sessions/web/")
+
+    from dashboard.data_store import get_patient_sessions
+    sessions = get_patient_sessions(store_path, "p1")
+    assert len(sessions) == 1
+    assert sessions[0]["session_id"] == body["session_id"]
 
 
-def test_start_exercise_passes_patient_id_to_subprocess(client):
+def test_upload_exercise_video_marks_target_not_reached_when_below_target(client, monkeypatch):
     c, store_path = client
-    save_assignments(store_path, [{"exercise_key": "1", "target_reps": 12}])
+    from dashboard.data_store import save_patient_assignments
 
-    with patch.object(server_module.subprocess, "Popen") as mock_popen:
-        resp = c.post(
-            "/api/start-exercise",
-            data=json.dumps({"exercise_key": "1", "patient_id": "p1"}),
-            content_type="application/json",
-        )
-        assert resp.status_code == 200
-        called_cmd = mock_popen.call_args[0][0]
-        assert "--patient-id" in called_cmd
-        assert "p1" in called_cmd
+    save_patient_assignments(store_path, "p1", [{"exercise_key": "1", "target_reps": 12}])
+
+    monkeypatch.setattr(
+        server_module, "analyze_video",
+        lambda path, key: {"pose_detected": True, "final_value": 5, "sets": [], "rests": []},
+    )
+    monkeypatch.setattr(server_module, "upload_video", lambda local_path, s3_key: s3_key)
+
+    resp = c.post(
+        "/api/upload-exercise-video",
+        data={"exercise_key": "1", "patient_id": "p1", "video": _fake_video_file()},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 201
+    assert resp.get_json()["target_reached"] is False
 
 
-def test_start_exercise_omits_patient_id_flag_when_not_provided(client):
+def test_upload_exercise_video_returns_400_for_missing_video(client):
     c, store_path = client
-    save_assignments(store_path, [{"exercise_key": "1", "target_reps": 12}])
+    save_assignments(store_path, [])
 
-    with patch.object(server_module.subprocess, "Popen") as mock_popen:
-        c.post(
-            "/api/start-exercise",
-            data=json.dumps({"exercise_key": "1"}),
-            content_type="application/json",
-        )
-        called_cmd = mock_popen.call_args[0][0]
-        assert "--patient-id" not in called_cmd
+    resp = c.post(
+        "/api/upload-exercise-video",
+        data={"exercise_key": "1", "patient_id": "p1"},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 400
+
+
+def test_upload_exercise_video_returns_400_for_invalid_exercise_key(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+
+    resp = c.post(
+        "/api/upload-exercise-video",
+        data={"exercise_key": "not-a-key", "patient_id": "p1", "video": _fake_video_file()},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 400
+
+
+def test_upload_exercise_video_returns_500_when_analysis_fails(client, monkeypatch):
+    c, store_path = client
+    save_assignments(store_path, [])
+
+    def _boom(path, key):
+        raise RuntimeError("mediapipe boom")
+
+    monkeypatch.setattr(server_module, "analyze_video", _boom)
+
+    resp = c.post(
+        "/api/upload-exercise-video",
+        data={"exercise_key": "1", "patient_id": "p1", "video": _fake_video_file()},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 500
+
+
+def test_upload_exercise_video_returns_500_when_s3_upload_fails(client, monkeypatch):
+    c, store_path = client
+    save_assignments(store_path, [])
+
+    monkeypatch.setattr(
+        server_module, "analyze_video",
+        lambda path, key: {"pose_detected": True, "final_value": 3, "sets": [], "rests": []},
+    )
+
+    def _boom_upload(local_path, s3_key):
+        raise RuntimeError("s3 down")
+
+    monkeypatch.setattr(server_module, "upload_video", _boom_upload)
+
+    resp = c.post(
+        "/api/upload-exercise-video",
+        data={"exercise_key": "1", "patient_id": "p1", "video": _fake_video_file()},
+        content_type="multipart/form-data",
+    )
+
+    assert resp.status_code == 500
 
 
 def test_get_sessions_returns_newest_first(client):
@@ -109,6 +193,53 @@ def test_get_sessions_returns_newest_first(client):
 def test_get_video_missing_session_returns_404(client):
     c, _ = client
     resp = c.get("/api/video/does-not-exist")
+    assert resp.status_code == 404
+
+
+def test_get_video_redirects_to_presigned_url(client, monkeypatch):
+    c, store_path = client
+    append_session(store_path, {
+        "session_id": "a", "exercise_key": "1", "ended_at": "2026-08-01T09:00:00",
+        "video_path": "sessions/web/a/exercise.webm",
+    })
+
+    monkeypatch.setattr(
+        server_module, "get_playback_url",
+        lambda s3_key: f"https://s3.example.com/{s3_key}?signed=1",
+    )
+
+    resp = c.get("/api/video/a")
+
+    assert resp.status_code == 302
+    assert resp.headers["Location"] == "https://s3.example.com/sessions/web/a/exercise.webm?signed=1"
+
+
+def test_get_video_returns_404_when_session_has_no_video(client):
+    c, store_path = client
+    append_session(store_path, {
+        "session_id": "a", "exercise_key": "1", "ended_at": "2026-08-01T09:00:00",
+        "video_path": None,
+    })
+
+    resp = c.get("/api/video/a")
+
+    assert resp.status_code == 404
+
+
+def test_get_video_returns_404_when_presigned_url_generation_fails(client, monkeypatch):
+    c, store_path = client
+    append_session(store_path, {
+        "session_id": "a", "exercise_key": "1", "ended_at": "2026-08-01T09:00:00",
+        "video_path": "sessions/web/a/exercise.webm",
+    })
+
+    def _boom(s3_key):
+        raise RuntimeError("s3 down")
+
+    monkeypatch.setattr(server_module, "get_playback_url", _boom)
+
+    resp = c.get("/api/video/a")
+
     assert resp.status_code == 404
 
 

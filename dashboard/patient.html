@@ -373,19 +373,135 @@ function renderExercises() {
 
   // Start button handler
   list.querySelectorAll('.start-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const key = btn.dataset.key;
-      const res = await fetch('/api/start-exercise', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exercise_key: key, patient_id: patientId }),
-      });
-      if (res.ok) {
-        btn.textContent = '실행 중...';
-        btn.disabled = true;
-      }
-    });
+    btn.addEventListener('click', () => openRecordModal(btn.dataset.key));
   });
+}
+</script>
+
+<script>
+// ---------- 웹캠 녹화 모달 ----------
+// 세트/쉬는 시간 구분 없이 운동 시작~종료까지 하나의 영상으로 녹화한 뒤 서버에 업로드한다.
+// 서버(video_analyzer.analyze_video)가 카카오 영상 경로와 동일한 로직으로 쉬는 구간을 걸러내고
+// 세트별 반복수를 분리해서 세션에 저장한다 — pose 추적을 브라우저로 옮기지 않고도 EC2 등
+// 웹캠이 없는 서버 환경에서 동작하게 하기 위한 구조(2026-08-06).
+let mediaStream = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let recordingExerciseKey = null;
+
+function buildRecordModal() {
+  if (document.getElementById('record-modal')) return;
+  const modal = document.createElement('div');
+  modal.id = 'record-modal';
+  modal.style = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:200;align-items:center;justify-content:center;';
+  modal.innerHTML = `
+    <div style="background:var(--bone);border-radius:16px;padding:24px;width:min(90vw,480px);color:#354024;">
+      <h3 id="record-modal-title" style="font-family:var(--font-display);margin-bottom:12px;">운동 촬영</h3>
+      <video id="record-preview" autoplay muted playsinline style="width:100%;border-radius:10px;background:#000;margin-bottom:12px;"></video>
+      <p id="record-status" style="font-size:0.85rem;margin-bottom:14px;color:#5c5d4a;">카메라를 준비하고 있어요...</p>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button id="record-cancel-btn" type="button" style="border:1px solid var(--tan);background:transparent;color:#354024;border-radius:10px;padding:9px 16px;cursor:pointer;">취소</button>
+        <button id="record-toggle-btn" type="button" style="border:none;background:#4c3d19;color:var(--bone);border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600;" disabled>촬영 시작</button>
+        <button id="record-submit-btn" type="button" style="border:none;background:#556543;color:var(--bone);border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600;display:none;">완료 · 제출</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  document.getElementById('record-cancel-btn').addEventListener('click', closeRecordModal);
+  document.getElementById('record-toggle-btn').addEventListener('click', toggleRecording);
+  document.getElementById('record-submit-btn').addEventListener('click', submitRecording);
+}
+
+async function openRecordModal(exerciseKey) {
+  buildRecordModal();
+  recordingExerciseKey = exerciseKey;
+  recordedChunks = [];
+  const ex = EXERCISE_LIBRARY[exerciseKey] || { name: exerciseKey };
+  document.getElementById('record-modal-title').textContent = `${ex.name} 촬영`;
+  document.getElementById('record-status').textContent = '카메라를 준비하고 있어요...';
+  document.getElementById('record-toggle-btn').textContent = '촬영 시작';
+  document.getElementById('record-toggle-btn').disabled = true;
+  document.getElementById('record-submit-btn').style.display = 'none';
+  document.getElementById('record-modal').style.display = 'flex';
+
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    document.getElementById('record-preview').srcObject = mediaStream;
+    document.getElementById('record-status').textContent = '준비됐어요! 자세를 잡고 촬영을 시작하세요.';
+    document.getElementById('record-toggle-btn').disabled = false;
+  } catch (err) {
+    document.getElementById('record-status').textContent = '카메라에 접근할 수 없어요. 브라우저 카메라 권한을 확인해주세요.';
+  }
+}
+
+function closeRecordModal() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  if (mediaStream) {
+    mediaStream.getTracks().forEach(track => track.stop());
+    mediaStream = null;
+  }
+  document.getElementById('record-modal').style.display = 'none';
+}
+
+function toggleRecording() {
+  const toggleBtn = document.getElementById('record-toggle-btn');
+  if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+    recordedChunks = [];
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : 'video/webm;codecs=vp8';
+    mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
+    mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      document.getElementById('record-status').textContent = '촬영 완료! 제출해주세요.';
+      document.getElementById('record-submit-btn').style.display = 'inline-block';
+    };
+    mediaRecorder.start();
+    document.getElementById('record-status').textContent = '촬영 중이에요. 운동을 마치면 정지를 눌러주세요.';
+    toggleBtn.textContent = '촬영 정지';
+  } else {
+    mediaRecorder.stop();
+    toggleBtn.textContent = '촬영 시작';
+    toggleBtn.disabled = true;
+  }
+}
+
+async function submitRecording() {
+  const submitBtn = document.getElementById('record-submit-btn');
+  submitBtn.disabled = true;
+  document.getElementById('record-status').textContent = '업로드하고 분석 중이에요... 잠시만 기다려주세요.';
+
+  const blob = new Blob(recordedChunks, { type: 'video/webm' });
+  const formData = new FormData();
+  formData.append('video', blob, 'exercise.webm');
+  formData.append('exercise_key', recordingExerciseKey);
+  formData.append('patient_id', patientId);
+
+  try {
+    const res = await fetch('/api/upload-exercise-video', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (res.ok) {
+      document.getElementById('record-status').textContent =
+        `분석 완료! ${data.final_count ?? 0}회 인식됐어요 (${data.target_reached ? '목표 달성' : '목표 미달성'}).`;
+      const [assignRes, sessRes] = await Promise.all([
+        fetch(`/api/patients/${patientId}/assignments`),
+        fetch(`/api/patients/${patientId}/sessions`),
+      ]);
+      assignments = await assignRes.json();
+      allSessions = await sessRes.json();
+      renderExercises();
+      renderCalendar();
+      updateGauges();
+      setTimeout(closeRecordModal, 1500);
+    } else {
+      document.getElementById('record-status').textContent = '분석에 실패했어요. 다시 시도해주세요.';
+      submitBtn.disabled = false;
+    }
+  } catch (err) {
+    document.getElementById('record-status').textContent = '업로드에 실패했어요. 네트워크를 확인해주세요.';
+    submitBtn.disabled = false;
+  }
 }
 </script>
 
