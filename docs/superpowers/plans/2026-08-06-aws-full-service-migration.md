@@ -143,17 +143,31 @@ IAM: Lambda 실행 역할별로 최소권한 분리(DynamoDB 핸들러는 Dynamo
 - [x] EC2 IAM 역할에 `careflow-cognito-access` 정책 추가(해당 User Pool ARN으로 한정, AdminInitiateAuth/AdminGetUser/AdminListGroupsForUser)
 - [x] EC2 배포 후 실 서버에서 doctor1/patient1 양쪽 역할로 실제 로그인 테스트 — 세션, `/api/me`, 배정 조회까지 정상 동작 확인. 8단계 smoke test 전체 통과, 오염 데이터 정리 완료
 
-### Phase 6: API Gateway + Lambda
+### Phase 6: API Gateway + Lambda — ✅ 완료 (2026-08-06, "방식 A": 경량 라우트만 순수 네이티브 Lambda 전환)
 
-**대상:** `dashboard/server.py`의 라우트 20개 전부
+**결정 경위:** 처음엔 Mangum(서드파티 WSGI 어댑터)으로 Flask 앱을 통째로 Lambda에 얹는 방식을 시작했으나, 사용자가 "그냥 AWS 서비스만으로 해"라고 명시적으로 요청 → 순수 Lambda 네이티브 핸들러(프레임워크 어댑터 없음)로 전면 재작업. 이어서 "mediapipe/opencv를 포함한 컨테이너 이미지로 전체 전환(방식 B)" vs "경량 라우트만 Lambda 네이티브 전환, 무거운 2개 라우트는 EC2 유지+API Gateway가 HTTP 프록시(방식 A)"를 비교 제시했고, 사용자가 방식 A를 선택함 — mediapipe가 Lambda 컨테이너에서 실제 동작할지 검증되지 않은 리스크를 피하기 위함.
 
-- [ ] 라우트를 기능 단위로 그룹화해서 Lambda 함수로 분리(예: `auth`, `patients`, `assignments`, `sessions`, `chat`, `kakao_skill`, `video_upload` 등) — 함수당 필요한 IAM 권한이 다르므로 그룹화가 Phase 4의 최소권한 원칙과 직결됨
-- [ ] Flask 라우트 로직을 각 Lambda 핸들러로 이식(Flask의 `request`/`jsonify`를 API Gateway 이벤트/응답 형식으로 변환하는 어댑터 필요 — `aws-wsgi` 같은 라이브러리로 기존 Flask 앱을 통째로 Lambda에 얹는 방법도 검토 가능, 이 경우 개별 라우트 이식보다 리스크가 낮음)
-- [ ] API Gateway에 Cognito 오서라이저 연결
-- [ ] 카카오 웹훅(`/kakao/skill`)은 오서라이저 없이 공개 엔드포인트로 유지(카카오가 Cognito 토큰을 보낼 수 없음)
-- [ ] 영상 업로드(`/api/upload-exercise-video`)는 Lambda의 payload 크기 제한(6MB 동기 호출 기준)에 걸릴 수 있음 — S3 presigned URL 방식으로 클라이언트가 S3에 직접 업로드하고 Lambda는 메타데이터만 받는 구조로 재설계 필요할 가능성 높음
+**대상 파일:** `dashboard/web_session.py`(신규), `dashboard/lambda_utils.py`(신규), `dashboard/lambda_auth.py`/`lambda_patients.py`/`lambda_assignments.py`/`lambda_sessions.py`/`lambda_chat.py`(신규, 5개), `tests/lambda_test_helpers.py`(신규), `tests/test_web_session.py`/`test_lambda_utils.py`/`test_lambda_*.py`(신규, 5개)
 
-**리스크 경고:** Flask 앱을 그대로 Lambda에 얹는 방식(`aws-wsgi`/`Zappa`/`Mangum` 등 어댑터)이 개별 라우트를 하나씩 새 Lambda 핸들러로 재작성하는 것보다 하루 안에 끝낼 확률이 훨씬 높다. 완전한 "서버리스 네이티브" 구조는 아니지만, 시간 제약상 이 방식을 권장한다.
+- [x] **세션 재설계**: Flask 쿠키 세션은 Lambda의 무상태 실행 모델과 안 맞아서, DynamoDB(`careflow-web-sessions`, PK `session_id`, TTL `expires_at` 8시간)에 서버사이드 세션을 저장하고 쿠키엔 세션ID(`secrets.token_urlsafe(32)`)만 담는 전통적 패턴으로 전환. `dashboard/web_session.py`: `create_session`/`get_session`/`update_session`/`delete_session`
+- [x] `dashboard/lambda_utils.py`: API Gateway HTTP API(v2 payload format) 이벤트에서 body/query/path_params/쿠키 파싱, `json_response`(Set-Cookie 헤더 포함)/`redirect_response`/`require_login`(role 체크) 공용 유틸
+- [x] 16개 경량 라우트를 5개 Lambda 함수로 그룹화(각각 `event["routeKey"]`로 내부 분기하는 단일 핸들러):
+  - `careflow-auth` ← `lambda_auth.py`: `POST /api/login`, `POST /api/logout`, `GET /api/me`
+  - `careflow-patients` ← `lambda_patients.py`: `GET/POST /api/patients`, `GET /api/patients/{id}`, `GET /api/hospital-lookup/{unique_id}`, `GET /api/doctor/patients-summary`
+  - `careflow-assignments` ← `lambda_assignments.py`: `GET/POST /api/patients/{id}/assignments`
+  - `careflow-sessions` ← `lambda_sessions.py`: `GET /api/sessions`, `GET /api/video/{id}`, `GET /api/patients/{id}/sessions`, `GET /api/patients/{id}/stats`
+  - `careflow-chat` ← `lambda_chat.py`: `POST /api/chat`, `POST /api/doctor/chat`
+  - 정적 파일 서빙 4개(`/`, `/dashboard`, `/doctor/patient/<id>`, `/assets/*`)와 `stretch-reminder` 3개(로컬 subprocess 상태 의존이라 무상태 Lambda와 근본적으로 안 맞음)는 EC2 전용으로 유지, Phase 7(CloudFront)에서 재검토
+- [x] 카카오 웹훅(`POST /kakao/skill`)과 영상 업로드(`POST /api/upload-exercise-video`)는 mediapipe/opencv 의존성 때문에 Lambda로 옮기지 않고, API Gateway `HTTP_PROXY` 통합으로 EC2(`https://52-206-206-111.sslip.io`)에 그대로 전달
+- [x] 5개 핸들러에 대해 pytest 61개 신규 작성(`test_web_session.py` 7, `test_lambda_utils.py` 16, `test_lambda_auth.py` 6, `test_lambda_patients.py` 15, `test_lambda_assignments.py` 4, `test_lambda_sessions.py` 9, `test_lambda_chat.py` 11 — 합계는 문서 갱신 시점 기준 근사치), 전체 스위트 222개 통과
+- [x] **협업자와의 리소스 충돌 발견 및 회피**: 협업자가 이미 별도로 `CareFlow-Lambda-Role`(대문자)과 `CareFlow-*` DynamoDB 테이블, 별도 Cognito User Pool(`us-east-1_5NS1dVpbR`)을 만들어둔 것을 발견. 협업자 리소스는 건드리지 않고, 이번에 만든 소문자 `careflow-*` 리소스 세트를 가리키는 새 IAM 역할(`careflow-lambda-exec-role`)을 별도로 생성해서 충돌 회피
+- [x] IAM 역할(`careflow-lambda-exec-role`)에 DynamoDB(`careflow-*`), S3(영상 버킷), Bedrock, Cognito(`us-east-1_nEWekcoxa` 한정), S3 Vectors, KMS 권한 부여
+- [x] 5개 Lambda 함수 zip 배포(Python 3.12, `boto3`는 런타임 기본 포함이라 의존성 추가 불필요). 각 zip은 공통 파일(`lambda_utils.py`/`web_session.py`/`data_store.py`/`exercise_library.py`) + 함수별 전용 파일만 포함해서 용량 최소화(10~13KB/함수)
+- [x] API Gateway HTTP API 생성(`i1ic80bfke`, `https://i1ic80bfke.execute-api.us-east-1.amazonaws.com`), 5개 Lambda 통합 + EC2행 HTTP_PROXY 통합 2개, 18개 라우트 전부 연결, `$default` 스테이지 auto-deploy
+- [x] 겪은 이슈: `add-permission`(API Gateway가 Lambda를 호출할 권한)이 최초 스크립트에서 조용히 실패해서 전체가 500 에러 — CloudWatch 로그에 실행 흔적이 없는 것으로 진단, 5개 함수에 수동으로 재부여해서 해결
+- [x] `smoke_test_apigw.py`로 API Gateway 엔드포인트 전체 흐름(로그인 전 401 → Cognito 로그인 → `/api/me` → 환자목록 → 환자등록 → 배정 → 배정조회 → 세션조회 → 통계 → 환자챗봇(Bedrock) → 카카오웹훅(EC2 프록시)) 11단계 전부 통과
+- [x] 기존 EC2 직접 접속용 `smoke_test.py`도 8단계 병행 재실행해서 통과 — API Gateway와 EC2 직접 접속 두 경로가 동시에 정상 작동함을 확인(방식 A의 하이브리드 구조가 실제로 성립)
+- [x] 테스트로 생성된 오염 데이터(환자 2명, 카카오 연동) 정리, 환자 5명 원상복구 확인
 
 ### Phase 7: S3 + CloudFront 프론트엔드
 

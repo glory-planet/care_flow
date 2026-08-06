@@ -18,6 +18,7 @@ from dashboard.data_store import (
     TABLE_USERS,
     TABLE_VIDEO_JOBS,
 )
+from dashboard.web_session import TABLE_SESSIONS as TABLE_WEB_SESSIONS
 
 REGION = "us-east-1"
 
@@ -106,17 +107,27 @@ def _create_tables(dynamodb):
         ],
         BillingMode="PAY_PER_REQUEST",
     )
+    dynamodb.create_table(
+        TableName=TABLE_WEB_SESSIONS,
+        KeySchema=[{"AttributeName": "session_id", "KeyType": "HASH"}],
+        AttributeDefinitions=[{"AttributeName": "session_id", "AttributeType": "S"}],
+        BillingMode="PAY_PER_REQUEST",
+    )
 
 
 @pytest.fixture(autouse=True)
 def dynamodb_tables():
-    """모든 테스트에 자동 적용: moto로 가상 DynamoDB를 만들고 테이블 7개를 생성한다."""
+    """모든 테스트에 자동 적용: moto로 가상 DynamoDB를 만들고 테이블 8개를 생성한다."""
     with mock_aws():
         client = boto3.client("dynamodb", region_name=REGION)
         _create_tables(client)
-        # dashboard.data_store가 boto3.resource를 캐시하므로(_resource 전역), 매 테스트마다
-        # moto 컨텍스트가 바뀌니 캐시를 리셋해서 새 mock_aws 컨텍스트의 리소스를 쓰게 한다.
+        # dashboard.data_store/web_session이 boto3.resource를 캐시하므로(_resource 전역),
+        # 매 테스트마다 moto 컨텍스트가 바뀌니 캐시를 리셋해서 새 mock_aws 컨텍스트의
+        # 리소스를 쓰게 한다.
         import dashboard.data_store as data_store_module
+        import dashboard.web_session as web_session_module
         data_store_module._resource = None
+        web_session_module._resource = None
         yield
         data_store_module._resource = None
+        web_session_module._resource = None
