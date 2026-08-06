@@ -17,6 +17,8 @@ Cognito Hosted UI로 리다이렉트되는 표준 OAuth 플로우 대신 서버�
 
 import boto3
 
+from dashboard.data_store import DEFAULT_STORE_PATH, get_user_patient_ids
+
 USER_POOL_ID = "us-east-1_nEWekcoxa"
 CLIENT_ID = "5fnfa5s6gckbdcp4mmla7bo0mg"
 REGION = "us-east-1"
@@ -56,8 +58,10 @@ def authenticate_user(username, password):
     group_names = [g["GroupName"] for g in groups_resp["Groups"]]
     role = "doctor" if "doctor" in group_names else "patient" if "patient" in group_names else None
 
-    patient_ids_raw = attrs.get("custom:patient_ids")
-    patient_ids = patient_ids_raw.split(",") if patient_ids_raw else None
+    # patient_ids는 Cognito 커스텀 속성이 아니라 DynamoDB에서 조회한다 — 환자 등록마다
+    # 바뀌는 가변 데이터라 Cognito에 캐시해두면 재로그인 시 예전 값으로 되돌아가는 문제가
+    # 있었다(2026-08-06 발견, 4번째로 등록한 환자가 재로그인 후 사라지는 버그).
+    patient_ids = get_user_patient_ids(DEFAULT_STORE_PATH, username) if role == "doctor" else None
 
     return {
         "username": username,

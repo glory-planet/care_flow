@@ -95,6 +95,22 @@ def authenticate_user(path, username, password):
     return None
 
 
+def get_user_patient_ids(path, username):
+    """사용자(주치의)의 담당 환자 id 목록을 DynamoDB에서 가져온다.
+
+    Cognito 로그인(Phase 5) 이후에도 `patient_ids`는 여기(DynamoDB careflow-users)가
+    진실의 소스다 — 환자 등록마다 바뀌는 가변 데이터라 Cognito 커스텀 속성에 캐시해두면
+    등록 API가 DynamoDB만 갱신하고 Cognito는 그대로 남아 재로그인 시 예전 값으로
+    되돌아가는 문제가 있었다(2026-08-06 발견). 인증 자체는 Cognito가 담당하고, 이렇게
+    자주 바뀌는 비즈니스 데이터는 DynamoDB를 그대로 조회해서 항상 최신값을 쓴다.
+    """
+    resp = _table(TABLE_USERS).get_item(Key={"username": username})
+    user = resp.get("Item")
+    if user is None:
+        return None
+    return _from_dynamo(dict(user)).get("patient_ids")
+
+
 # --- 전체 상태 조회 (호환용, Scan 기반) ---
 
 def _scan_all(table_name):
