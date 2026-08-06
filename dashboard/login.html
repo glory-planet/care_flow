@@ -233,8 +233,9 @@
       const data = await res.json();
 
       if (data.ok) {
-        // 로그인 성공 - 역할에 따라 리다이렉트
-        window.location.href = '/dashboard';
+        // 로그인 성공 - 역할에 따라 리다이렉트 (서버사이드 분기 대신 클라이언트에서 role로 분기,
+        // S3+CloudFront 정적 호스팅은 서버가 요청마다 세션을 보고 파일을 고를 수 없기 때문)
+        window.location.href = data.role === 'doctor' ? '/doctor.html' : '/patient.html';
       } else {
         errorMsg.textContent = '아이디 또는 비밀번호가 올바르지 않습니다.';
       }

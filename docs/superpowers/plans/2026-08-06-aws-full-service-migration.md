@@ -73,7 +73,7 @@ IAM: Lambda 실행 역할별로 최소권한 분리(DynamoDB 핸들러는 Dynamo
 | 4 | IAM 권한 정리 | 1~3에서 생긴 리소스들에 맞춰 최소권한 재설계 | 낮음 — 권한 누락 시 에러로 즉시 드러남 |
 | 5 | Cognito 인증 전환 | 로그인 로직 전체 교체 — 잘못되면 아무도 로그인 못 함 | **높음** — 데모 전체 접근 불가 위험. 기존 세션 로그인과 병행 운영 기간 필요 |
 | 6 | API Gateway + Lambda | 20개+ Flask 라우트를 개별 Lambda로 전환하는 최대 작업량. Cognito 토큰 검증이 API Gateway 오서라이저로 붙어야 하므로 5번 이후 | **높음** — 시간 소모 최대, 부분 전환 시 라우트별 불일치 위험 |
-| 7 | S3 + CloudFront 프론트엔드 | 5, 6이 끝나야 "서버 없는 정적 사이트 + API"가 실제로 성립 | 중간 — 실패해도 EC2가 그대로 있으면 폴백 가능(EC2를 남겨두는 경우) |
+| 7 | S3 + CloudFront 프론트엔드 | 5, 6이 끝나야 "서버 없는 정적 사이트 + API"가 실제로 성립 | 중간 — 실패해도 EC2가 그대로 있으면 폴백 가능(EC2를 남겨두는 경우) — ✅ 완료 |
 | 8 | Bedrock Knowledge Bases RAG | **문서 대기 중, 착수 불가.** 문서 도착 시 별도로 진행. KB는 OpenSearch Serverless를 백엔드로 써서 시간당 최소요금이 발생함(현재 S3 Vectors 방식에서 이걸 피하려고 이미 한 번 결정한 사항) — 두 방식을 병행 유지할지, KB로 완전 대체할지는 문서 도착 후 재확인 | 없음(대기 상태) |
 
 ## Phase별 작업 개요
@@ -169,14 +169,26 @@ IAM: Lambda 실행 역할별로 최소권한 분리(DynamoDB 핸들러는 Dynamo
 - [x] 기존 EC2 직접 접속용 `smoke_test.py`도 8단계 병행 재실행해서 통과 — API Gateway와 EC2 직접 접속 두 경로가 동시에 정상 작동함을 확인(방식 A의 하이브리드 구조가 실제로 성립)
 - [x] 테스트로 생성된 오염 데이터(환자 2명, 카카오 연동) 정리, 환자 5명 원상복구 확인
 
-### Phase 7: S3 + CloudFront 프론트엔드
+### Phase 7: S3 + CloudFront 프론트엔드 — ✅ 완료 (2026-08-06)
 
-**대상 파일:** `dashboard/*.html` 전체
+**대상 파일:** `dashboard/login.html`/`doctor.html`/`patient.html`/`patient-detail.html`(라우팅 로직), `dashboard/server.py`(새 정적 라우트 + 하위호환 리다이렉트)
 
-- [ ] 정적 파일(`login.html`, `doctor.html`, `patient.html`, `patient-detail.html`, `assets/*`)을 S3 버킷에 업로드, 정적 웹사이트 호스팅 비활성화하고 CloudFront Origin Access Control로만 접근하도록 설정(버킷 자체는 비공개)
-- [ ] CloudFront 배포 생성, 커스텀 도메인/HTTPS는 기존 EC2용 인증서 재사용 여부 확인
-- [ ] 서버사이드 라우팅(`/dashboard`가 role에 따라 다른 HTML을 반환하던 것)을 클라이언트 JS로 전환 — 로그인 후 Cognito 토큰의 role 클레임을 읽어서 `location.href`로 분기
-- [ ] API 호출 경로를 CloudFront 뒤의 API Gateway 도메인으로 갱신(CORS 설정 필요 — CloudFront 도메인과 API Gateway 도메인이 다르면 브라우저가 차단함)
+**설계 결정:** CloudFront 도메인과 API Gateway 도메인을 분리하고 CORS로 연결하는 대신, **CloudFront 하나의 배포 안에 오리진 2개(S3+API Gateway)를 두고 경로 기반으로 라우팅**하는 방식을 택함 — `/api/*`, `/kakao/*`는 API Gateway 오리진으로, 나머지는 S3 오리진으로 보내서 브라우저 입장에서는 완전히 동일 출처(같은 CloudFront 도메인)로 보이게 함. CORS 설정 자체가 필요 없어지고, 쿠키 기반 세션(Phase 6에서 만든 DynamoDB 세션)도 그대로 동작함.
+
+- [x] **서버사이드 라우팅을 클라이언트 JS로 전환**: 기존엔 Flask가 세션을 보고 `/dashboard` 요청에 `doctor.html`/`patient.html` 중 하나를 골라 내려줬음(S3 정적 호스팅에서는 요청마다 파일을 골라줄 서버가 없어 불가능). `login.html`이 로그인 응답의 `role` 값으로 `/doctor.html` 또는 `/patient.html`로 직접 리다이렉트하도록 변경. `doctor.html`의 환자 카드 클릭도 경로 파라미터(`/doctor/patient/<id>`) 대신 쿼리스트링(`/patient-detail.html?id=<id>`)으로 변경 — S3는 동적 경로를 못 받으므로 고정 파일명 + 쿼리스트링으로 데이터를 전달. `patient-detail.html`은 `URLSearchParams`로 `id`를 읽도록 수정. 모든 페이지의 브랜드 링크(`Care Flow` 로고 클릭)도 절대경로로 갱신
+- [x] `dashboard/server.py`에 `/doctor.html`, `/patient.html`, `/patient-detail.html` 신규 라우트 추가(정적 파일 서빙, EC2 직접 접속 시 하위호환용) — 인증 체크는 각 HTML의 클라이언트 스크립트가 `/api/me` 호출로 담당하고 서버는 파일만 서빙
+- [x] 기존 `/dashboard`, `/doctor/patient/<id>` 라우트는 삭제하지 않고 302 리다이렉트로 유지(북마크 등 하위호환)
+- [x] S3 버킷 생성(`careflow-frontend-769456250598`), 퍼블릭 액세스 완전 차단, SSE-S3 기본 암호화(정적 파일이라 KMS 대상인 환자데이터와 무관 — Phase 3의 고객관리형 키는 DynamoDB/영상 버킷에 한정 유지)
+- [x] 정적 파일 업로드: `login.html`→`index.html`(및 `login.html`로도 동일 업로드), `doctor.html`, `patient.html`, `patient-detail.html`, `assets/*`(로고+아바타 이미지 4개)
+- [x] CloudFront Origin Access Control(`E2V55F7U5IQ0CB`) 생성, S3 버킷 정책에서 해당 CloudFront 배포의 서비스 프린시펄만 `GetObject` 허용(버킷 자체는 완전 비공개)
+- [x] CloudFront 배포 생성(`E166HQTQZXCACD`, `d2kp7na67cllm8.cloudfront.net`):
+  - 기본 동작: S3 오리진, `Managed-CachingOptimized` 정책
+  - `/api/*`, `/kakao/*` 동작: API Gateway(`i1ic80bfke`) 오리진, `Managed-CachingDisabled`(세션/로그인 등 캐싱되면 안 되는 요청이라 필수) + `Managed-AllViewerExceptHostHeader`(Host 헤더는 API Gateway 도메인으로 자동 설정되게 함)
+- [x] pytest 전체 222개 재실행, 회귀 없음 확인
+- [x] EC2에 갱신된 `server.py`+HTML 파일 배포(tar+scp+ssh 방식, `rsync` 미설치 확인 후 `cp -r`로 대체)
+- [x] EC2 직접 접속 8단계 smoke test 통과 + 신규 라우트 5개(`/doctor.html`, `/patient.html`, `/patient-detail.html` 200, `/dashboard`/`/doctor/patient/<id>` 302 리다이렉트) 개별 확인
+- [x] CloudFront 도메인 하나로 전체 흐름 13단계 smoke test(`smoke_test_cloudfront.py`) 전부 통과: 정적 파일 4개(S3 오리진), 정적 자산(로고), 로그인 전 401, Cognito 로그인, 세션 유지(쿠키가 CloudFront를 통과해도 유효), 환자 목록/등록/배정(API Gateway 오리진, 쓰기 요청도 캐싱 없이 정상 통과), 환자 챗봇(Bedrock), 카카오 웹훅(EC2 프록시)
+- [x] 테스트로 생성된 오염 데이터 정리, 환자 5명 원상복구 확인
 
 ### Phase 8: Bedrock Knowledge Bases (RAG) — 대기 중
 

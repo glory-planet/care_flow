@@ -278,7 +278,7 @@
 
 <header class="topbar">
   <div class="brand">
-    <a href="/dashboard" style="text-decoration:none;"><span class="brand-mark"><img src="/assets/logo.png" alt="" style="width:2.2rem;height:2.2rem;object-fit:contain;vertical-align:middle;margin-right:6px;">Care Flow</span></a>
+    <a href="/doctor.html" style="text-decoration:none;"><span class="brand-mark"><img src="/assets/logo.png" alt="" style="width:2.2rem;height:2.2rem;object-fit:contain;vertical-align:middle;margin-right:6px;">Care Flow</span></a>
     <span class="brand-tag">주치의 대시보드</span>
   </div>
   <div class="topbar-actions">
@@ -287,7 +287,7 @@
 </header>
 
 <main class="main">
-  <a class="back-link" href="/dashboard">&larr; 목록으로</a>
+  <a class="back-link" href="/doctor.html">&larr; 목록으로</a>
 
   <div class="patient-header">
     <h1 id="patient-name">환자 이름</h1>
@@ -381,7 +381,9 @@ const EXERCISE_LIBRARY = {
 };
 
 const DOW_NAMES = ['일','월','화','수','목','금','토'];
-const patientId = window.location.pathname.split('/').pop();
+// S3+CloudFront 정적 호스팅에서는 경로 파라미터(/doctor/patient/<id>)를 서버가 처리할 수
+// 없으므로, doctor.html이 쿼리스트링(?id=)으로 환자 ID를 전달한다.
+const patientId = new URLSearchParams(window.location.search).get('id');
 let patientInfo = null;
 let allSessions = [];
 let assignments = [];
@@ -396,7 +398,7 @@ async function init() {
   // Load patient info
   const pRes = await fetch(`/api/patients/${patientId}`);
   patientInfo = await pRes.json();
-  if (pRes.status === 404) { window.location.href = '/dashboard'; return; }
+  if (pRes.status === 404) { window.location.href = '/doctor.html'; return; }
 
   document.getElementById('patient-name').textContent = `${patientInfo.name} 님`;
   const regDate = patientInfo.registered_at || '';

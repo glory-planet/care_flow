@@ -54,25 +54,45 @@ def build_recording_filename(exercise_key, session_id, timestamp=None):
 @app.route("/")
 def index():
     if "user" in session:
-        return redirect("/dashboard")
+        user = session["user"]
+        return redirect("/doctor.html" if user["role"] == "doctor" else "/patient.html")
     return send_from_directory(DASHBOARD_DIR, "login.html")
 
 
-@app.route("/dashboard")
-def dashboard():
-    if "user" not in session:
-        return redirect("/")
-    user = session["user"]
-    if user["role"] == "doctor":
-        return send_from_directory(DASHBOARD_DIR, "doctor.html")
+@app.route("/doctor.html")
+def doctor_page():
+    """Phase 7(S3+CloudFront): 역할별 화면 분기를 서버가 아니라 클라이언트 JS가 담당한다.
+
+    S3 정적 호스팅에서는 요청마다 세션을 확인해서 다른 파일을 골라 내려줄 수 없으므로,
+    이 라우트는 EC2로 직접 접속하는 경우(하위호환)에만 쓰인다. 인증 자체는 doctor.html
+    내부 스크립트가 /api/me를 호출해서 처리한다 — 여기서는 정적 파일만 서빙한다.
+    """
+    return send_from_directory(DASHBOARD_DIR, "doctor.html")
+
+
+@app.route("/patient.html")
+def patient_page():
     return send_from_directory(DASHBOARD_DIR, "patient.html")
 
 
-@app.route("/doctor/patient/<patient_id>")
-def doctor_patient_detail(patient_id):
-    if "user" not in session or session["user"]["role"] != "doctor":
-        return redirect("/")
+@app.route("/patient-detail.html")
+def patient_detail_page():
     return send_from_directory(DASHBOARD_DIR, "patient-detail.html")
+
+
+@app.route("/dashboard")
+def dashboard_legacy_redirect():
+    """예전 서버사이드 라우팅 경로. 북마크 등 하위호환을 위해 새 경로로 302 리다이렉트."""
+    if "user" not in session:
+        return redirect("/")
+    user = session["user"]
+    return redirect("/doctor.html" if user["role"] == "doctor" else "/patient.html")
+
+
+@app.route("/doctor/patient/<patient_id>")
+def doctor_patient_detail_legacy_redirect(patient_id):
+    """예전 경로 파라미터 방식 하위호환. 새 경로는 쿼리스트링(?id=)을 쓴다."""
+    return redirect(f"/patient-detail.html?id={patient_id}")
 
 
 @app.route("/api/login", methods=["POST"])
