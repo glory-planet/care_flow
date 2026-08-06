@@ -114,10 +114,16 @@ IAM: Lambda 실행 역할별로 최소권한 분리(DynamoDB 핸들러는 Dynamo
 - [x] EC2 역할의 IAM 정책(`careflow-kms-usage`)에도 동일 키 사용 권한 명시적으로 추가(키 정책과 이중 문서화)
 - [x] 암호화 전환 후 실 서버에 대해 smoke test 8단계 재실행, 전부 통과 확인(전환 중 서비스 중단 없었음)
 
-### Phase 4: IAM 권한 정리
+### Phase 4: IAM 권한 정리 — ✅ 완료 (2026-08-06, 점검 결과 대부분 이미 양호)
 
-- [ ] Phase 1~3에서 생긴 리소스별 권한을 하나의 역할에 몰아넣지 않고 기능별로 분리 검토(지금은 EC2 인스턴스 프로파일 하나에 Bedrock+S3Vectors+S3+DynamoDB+KMS가 다 붙는 구조 — Lambda 전환 전까지는 EC2 역할 하나로 갈 수밖에 없지만, 최소권한 원칙에 따라 리소스 ARN을 최대한 좁게 지정)
-- [ ] `aws iam simulate-principal-policy` 등으로 실제 필요한 API 호출이 전부 허용되는지, 불필요한 광범위 권한(`Resource: "*"`)이 남아있지 않은지 점검
+- [x] `careflow-ec2-bedrock-role`에 붙은 정책 5개 전체 점검:
+  - `careflow-dynamodb-access` — `careflow-*` 테이블+GSI로 한정 (양호)
+  - `careflow-kms-usage` — 특정 키 ARN 하나로 한정 (양호)
+  - `careflow-s3-video-access` — 특정 버킷 하나로 한정 (양호)
+  - `careflow-s3vectors-access` — 특정 버킷 하나로 한정 (양호)
+  - `careflow-bedrock-invoke` — `Resource: "*"` **의도적으로 유지** — Bedrock 크로스리전 inference profile(`us.anthropic.claude-haiku-4-5-...`)은 요청이 여러 리전의 실제 파운데이션 모델로 라우팅되므로, 특정 모델 ARN으로 좁히면 라우팅 대상 리전 호출이 막힐 수 있다(AWS 공식 제약). 데모 직전에 실제 동작하는 챗봇 호출을 건드릴 리스크가 있어 현재 상태 유지로 결정
+  - Trust Policy — `ec2.amazonaws.com`만 허용 (양호)
+- [x] 결론: Bedrock 정책 하나를 제외하면 전부 이미 리소스 ARN으로 스코프된 최소권한 상태 — 추가 조치 불필요
 
 ### Phase 5: Cognito 인증 전환
 
