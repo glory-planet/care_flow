@@ -32,19 +32,12 @@ def test_parse_args_reads_all_flags():
         "--output", "out.mp4",
         "--session-id", "abc123",
         "--store", "custom_store.json",
-        "--patient-id", "p1",
     ])
     assert args.exercise == "5"
     assert args.target_reps == 10.0
     assert args.output == "out.mp4"
     assert args.session_id == "abc123"
     assert args.store == "custom_store.json"
-    assert args.patient_id == "p1"
-
-
-def test_parse_args_defaults_have_no_patient_id():
-    args = parse_args([])
-    assert args.patient_id is None
 
 
 def test_build_session_record_marks_target_reached():
@@ -56,7 +49,6 @@ def test_build_session_record_marks_target_reached():
         video_path="out.mp4",
         final_value=14,
         target_reps=12,
-        patient_id="p1",
     )
     assert record == {
         "session_id": "abc123",
@@ -66,19 +58,7 @@ def test_build_session_record_marks_target_reached():
         "video_path": "out.mp4",
         "final_count": 14,
         "target_reached": True,
-        "patient_id": "p1",
-        "source": "webcam",
     }
-
-
-def test_build_session_record_defaults_patient_id_to_none():
-    record = build_session_record(
-        session_id="abc123", exercise_key="1",
-        started_at="t0", ended_at="t1", video_path="out.mp4",
-        final_value=8, target_reps=12,
-    )
-    assert record["patient_id"] is None
-    assert record["source"] == "webcam"
 
 
 def test_build_session_record_target_not_reached():

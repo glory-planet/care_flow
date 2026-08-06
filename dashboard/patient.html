@@ -91,7 +91,6 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 .exercise-item[data-status="done"] .exercise-icon { background:var(--honey-200); color:var(--honey-500); }
 .ex-body .ex-name { font-size:0.95rem; font-weight:600; }
 .ex-body .ex-reps { font-size:0.78rem; color:#354024; font-family:var(--font-stat); }
-.ex-body .ex-phase { display:block; font-size:0.72rem; color:var(--honey-500); margin-top:2px; }
 .start-btn { border:none; border-radius:10px; padding:9px 16px; font-size:0.82rem; font-weight:600; background:#4c3d19; color:var(--bone); cursor:pointer; transition:background .12s,transform .1s; font-family:var(--font-body); }
 .start-btn:hover { background:#3a2e12; }
 .start-btn:active { transform:scale(0.96); }
@@ -253,17 +252,15 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 </div>
 
 <script>
-// joint/phase는 재활 단계 분류 참고용 표기다 (무릎/어깨 재활 프로토콜 표 기준).
-// 급성기(최대 보호기) -> 아급성기(중등도 보호기) -> 만성기(최소 보호기) 순으로 강도가 올라간다.
-// "6"(한 발 서기 균형)은 가이드 영상/단계 분류가 없어 배정 목록에서 제외됨 (2026-08-06).
 const EXERCISE_LIBRARY = {
-  "1": { name: "스쿼트", unit: "회", guideUrl: "https://youtu.be/0YAFlev6AYg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
-  "2": { name: "양팔 원 그리기", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Pendulum+Exercise+Shoulder+Rehab", joint: "어깨", phase: "급성기(최대 보호기)" },
-  "3": { name: "벽 짚고 어깨 스트레칭", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wall+Walk+Shoulder+Rehab", joint: "어깨", phase: "아급성기(중등도 보호기)" },
-  "4": { name: "만세 자세", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wand+Exercise+Shoulder+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)" },
-  "5": { name: "사이드 레그 레이즈", unit: "회", guideUrl: "https://youtu.be/U4L_6JEv9Jg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
-  "7": { name: "오버헤드 스쿼트", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Overhead+Press+Shoulder+Rehab", joint: "어깨", phase: "만성기(최소 보호기)" },
-  "8": { name: "잭점프", unit: "회", guideUrl: "https://youtu.be/5rTFGRGQupI", joint: "무릎", phase: "만성기(최소 보호기)" },
+  "1": { name: "스쿼트", unit: "회" },
+  "2": { name: "양팔 원 그리기", unit: "회" },
+  "3": { name: "벽 짚고 어깨 스트레칭", unit: "회" },
+  "4": { name: "만세 자세", unit: "회" },
+  "5": { name: "사이드 레그 레이즈", unit: "회" },
+  "6": { name: "한 발 서기 균형", unit: "초" },
+  "7": { name: "오버헤드 스쿼트", unit: "회" },
+  "8": { name: "잭점프", unit: "회" },
 };
 
 let currentUser = null;
@@ -349,17 +346,15 @@ function renderExercises() {
     const iconStyle = done
       ? `background:#5c4a20;color:#e6a03e;`
       : `background:var(--cafe-light);color:var(--bone);`;
-    const videoUrl = a.video_url || ex.guideUrl || '';
+    const videoUrl = a.video_url || '';
     const guideHtml = videoUrl
       ? `<a class="guide-link" href="${videoUrl}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>운동법 보기</a>`
       : '';
-    const phaseHtml = ex.joint ? `<span class="ex-phase">${ex.joint} · ${ex.phase}</span>` : '';
     li.innerHTML = `
       <span class="exercise-icon" style="${iconStyle}">${a.exercise_key}</span>
       <span class="ex-body">
         <span class="ex-name">${ex.name}</span>
         <span class="ex-reps">목표 ${a.target_reps}${ex.unit} × ${sets}세트</span>
-        ${phaseHtml}
       </span>
       <span class="ex-actions">
         ${done
@@ -373,135 +368,19 @@ function renderExercises() {
 
   // Start button handler
   list.querySelectorAll('.start-btn').forEach(btn => {
-    btn.addEventListener('click', () => openRecordModal(btn.dataset.key));
+    btn.addEventListener('click', async () => {
+      const key = btn.dataset.key;
+      const res = await fetch('/api/start-exercise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exercise_key: key }),
+      });
+      if (res.ok) {
+        btn.textContent = '실행 중...';
+        btn.disabled = true;
+      }
+    });
   });
-}
-</script>
-
-<script>
-// ---------- 웹캠 녹화 모달 ----------
-// 세트/쉬는 시간 구분 없이 운동 시작~종료까지 하나의 영상으로 녹화한 뒤 서버에 업로드한다.
-// 서버(video_analyzer.analyze_video)가 카카오 영상 경로와 동일한 로직으로 쉬는 구간을 걸러내고
-// 세트별 반복수를 분리해서 세션에 저장한다 — pose 추적을 브라우저로 옮기지 않고도 EC2 등
-// 웹캠이 없는 서버 환경에서 동작하게 하기 위한 구조(2026-08-06).
-let mediaStream = null;
-let mediaRecorder = null;
-let recordedChunks = [];
-let recordingExerciseKey = null;
-
-function buildRecordModal() {
-  if (document.getElementById('record-modal')) return;
-  const modal = document.createElement('div');
-  modal.id = 'record-modal';
-  modal.style = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:200;align-items:center;justify-content:center;';
-  modal.innerHTML = `
-    <div style="background:var(--bone);border-radius:16px;padding:24px;width:min(90vw,480px);color:#354024;">
-      <h3 id="record-modal-title" style="font-family:var(--font-display);margin-bottom:12px;">운동 촬영</h3>
-      <video id="record-preview" autoplay muted playsinline style="width:100%;border-radius:10px;background:#000;margin-bottom:12px;"></video>
-      <p id="record-status" style="font-size:0.85rem;margin-bottom:14px;color:#5c5d4a;">카메라를 준비하고 있어요...</p>
-      <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button id="record-cancel-btn" type="button" style="border:1px solid var(--tan);background:transparent;color:#354024;border-radius:10px;padding:9px 16px;cursor:pointer;">취소</button>
-        <button id="record-toggle-btn" type="button" style="border:none;background:#4c3d19;color:var(--bone);border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600;" disabled>촬영 시작</button>
-        <button id="record-submit-btn" type="button" style="border:none;background:#556543;color:var(--bone);border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600;display:none;">완료 · 제출</button>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(modal);
-
-  document.getElementById('record-cancel-btn').addEventListener('click', closeRecordModal);
-  document.getElementById('record-toggle-btn').addEventListener('click', toggleRecording);
-  document.getElementById('record-submit-btn').addEventListener('click', submitRecording);
-}
-
-async function openRecordModal(exerciseKey) {
-  buildRecordModal();
-  recordingExerciseKey = exerciseKey;
-  recordedChunks = [];
-  const ex = EXERCISE_LIBRARY[exerciseKey] || { name: exerciseKey };
-  document.getElementById('record-modal-title').textContent = `${ex.name} 촬영`;
-  document.getElementById('record-status').textContent = '카메라를 준비하고 있어요...';
-  document.getElementById('record-toggle-btn').textContent = '촬영 시작';
-  document.getElementById('record-toggle-btn').disabled = true;
-  document.getElementById('record-submit-btn').style.display = 'none';
-  document.getElementById('record-modal').style.display = 'flex';
-
-  try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-    document.getElementById('record-preview').srcObject = mediaStream;
-    document.getElementById('record-status').textContent = '준비됐어요! 자세를 잡고 촬영을 시작하세요.';
-    document.getElementById('record-toggle-btn').disabled = false;
-  } catch (err) {
-    document.getElementById('record-status').textContent = '카메라에 접근할 수 없어요. 브라우저 카메라 권한을 확인해주세요.';
-  }
-}
-
-function closeRecordModal() {
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-  if (mediaStream) {
-    mediaStream.getTracks().forEach(track => track.stop());
-    mediaStream = null;
-  }
-  document.getElementById('record-modal').style.display = 'none';
-}
-
-function toggleRecording() {
-  const toggleBtn = document.getElementById('record-toggle-btn');
-  if (!mediaRecorder || mediaRecorder.state === 'inactive') {
-    recordedChunks = [];
-    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-      ? 'video/webm;codecs=vp9'
-      : 'video/webm;codecs=vp8';
-    mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
-    mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
-    mediaRecorder.onstop = () => {
-      document.getElementById('record-status').textContent = '촬영 완료! 제출해주세요.';
-      document.getElementById('record-submit-btn').style.display = 'inline-block';
-    };
-    mediaRecorder.start();
-    document.getElementById('record-status').textContent = '촬영 중이에요. 운동을 마치면 정지를 눌러주세요.';
-    toggleBtn.textContent = '촬영 정지';
-  } else {
-    mediaRecorder.stop();
-    toggleBtn.textContent = '촬영 시작';
-    toggleBtn.disabled = true;
-  }
-}
-
-async function submitRecording() {
-  const submitBtn = document.getElementById('record-submit-btn');
-  submitBtn.disabled = true;
-  document.getElementById('record-status').textContent = '업로드하고 분석 중이에요... 잠시만 기다려주세요.';
-
-  const blob = new Blob(recordedChunks, { type: 'video/webm' });
-  const formData = new FormData();
-  formData.append('video', blob, 'exercise.webm');
-  formData.append('exercise_key', recordingExerciseKey);
-  formData.append('patient_id', patientId);
-
-  try {
-    const res = await fetch('/api/upload-exercise-video', { method: 'POST', body: formData });
-    const data = await res.json();
-    if (res.ok) {
-      document.getElementById('record-status').textContent =
-        `분석 완료! ${data.final_count ?? 0}회 인식됐어요 (${data.target_reached ? '목표 달성' : '목표 미달성'}).`;
-      const [assignRes, sessRes] = await Promise.all([
-        fetch(`/api/patients/${patientId}/assignments`),
-        fetch(`/api/patients/${patientId}/sessions`),
-      ]);
-      assignments = await assignRes.json();
-      allSessions = await sessRes.json();
-      renderExercises();
-      renderCalendar();
-      updateGauges();
-      setTimeout(closeRecordModal, 1500);
-    } else {
-      document.getElementById('record-status').textContent = '분석에 실패했어요. 다시 시도해주세요.';
-      submitBtn.disabled = false;
-    }
-  } catch (err) {
-    document.getElementById('record-status').textContent = '업로드에 실패했어요. 네트워크를 확인해주세요.';
-    submitBtn.disabled = false;
-  }
 }
 </script>
 
@@ -618,12 +497,11 @@ function showCalDayDetail(dayStr, dateObj) {
     const done = !!session;
     const count = anySession ? anySession.final_count : 0;
     const target = a.target_reps;
-    const sets = a.target_sets || 3;
 
     const item = document.createElement('div');
     item.className = 'cal-day-item';
     item.innerHTML = `
-      <span class="cdi-name">${ex.name} (${count}/${target}${ex.unit} × ${sets}세트)</span>
+      <span class="cdi-name">${ex.name} (${count}/${target}${ex.unit})</span>
       <span class="cdi-badge ${done ? 'done' : 'miss'}">${done ? '달성' : '미달성'}</span>
     `;
     list.appendChild(item);
@@ -693,29 +571,23 @@ fab.addEventListener('click', () => {
 sendBtn.addEventListener('click', sendMessage);
 inputField.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
 
-async function sendMessage() {
+function sendMessage() {
   const text = inputField.value.trim();
   if (!text) return;
   appendMsg('user', text);
   inputField.value = '';
 
-  sendBtn.disabled = true;
-  inputField.disabled = true;
-  try {
-    const res = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text }),
-    });
-    const data = await res.json();
-    appendMsg('bot', data.reply || '죄송해요, 지금은 답변할 수 없어요.');
-  } catch (err) {
-    appendMsg('bot', '죄송해요, 지금은 답변할 수 없어요.');
-  } finally {
-    sendBtn.disabled = false;
-    inputField.disabled = false;
-    inputField.focus();
-  }
+  // 간단한 데모 응답
+  setTimeout(() => {
+    const responses = [
+      '좋아요! 꾸준히 하시는 모습이 멋져요 💪',
+      '오늘도 수고하셨어요. 통증이 있으면 말씀해 주세요.',
+      '내일도 함께 운동해요! 화이팅!',
+      '혹시 불편한 부위가 있으시면 주치의에게 전달해 드릴게요.',
+    ];
+    const reply = responses[Math.floor(Math.random() * responses.length)];
+    appendMsg('bot', reply);
+  }, 800);
 }
 
 function appendMsg(role, text) {

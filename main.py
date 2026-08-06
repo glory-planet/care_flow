@@ -106,11 +106,10 @@ def parse_args(argv=None):
     parser.add_argument("--output", default=None)
     parser.add_argument("--session-id", default=None)
     parser.add_argument("--store", default=DEFAULT_STORE_PATH)
-    parser.add_argument("--patient-id", default=None)
     return parser.parse_args(argv)
 
 
-def build_session_record(session_id, exercise_key, started_at, ended_at, video_path, final_value, target_reps, patient_id=None):
+def build_session_record(session_id, exercise_key, started_at, ended_at, video_path, final_value, target_reps):
     return {
         "session_id": session_id,
         "exercise_key": exercise_key,
@@ -119,8 +118,6 @@ def build_session_record(session_id, exercise_key, started_at, ended_at, video_p
         "video_path": video_path,
         "final_count": final_value,
         "target_reached": target_reps is not None and final_value >= target_reps,
-        "patient_id": patient_id,
-        "source": "webcam",
     }
 
 
@@ -214,7 +211,6 @@ def main():
                 video_path=args.output,
                 final_value=get_tracker_value(trackers[active_key]),
                 target_reps=args.target_reps,
-                patient_id=args.patient_id,
             )
             append_session(args.store, record)
 

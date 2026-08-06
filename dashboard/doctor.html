@@ -197,53 +197,6 @@
     color: #354024;
     font-variant-numeric: tabular-nums;
   }
-
-  /* ---------- 환자 등록 모달 ---------- */
-  .greeting-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
-  .register-btn {
-    border: none; border-radius: 10px; padding: 10px 18px; font-size: 0.85rem; font-weight: 700;
-    background: var(--honey-500); color: var(--moss-900); cursor: pointer; font-family: var(--font-body);
-    transition: background 0.12s;
-  }
-  .register-btn:hover { background: var(--honey-600); }
-
-  .modal-overlay {
-    position: fixed; inset: 0; background: rgba(20, 20, 10, 0.55); z-index: 200;
-    display: none; align-items: center; justify-content: center; padding: 20px;
-  }
-  .modal-overlay.open { display: flex; }
-  .modal-card {
-    background: var(--bone); border-radius: 18px; padding: 28px; max-width: 420px; width: 100%;
-    box-shadow: 0 20px 60px -12px rgba(0,0,0,.4);
-  }
-  .modal-card h2 { font-family: var(--font-display); font-size: 1.2rem; color: #354024; margin-bottom: 6px; }
-  .modal-sub { font-size: 0.8rem; color: #5c5d4a; margin-bottom: 20px; line-height: 1.5; }
-  .modal-field { margin-bottom: 14px; }
-  .modal-field label { display: block; font-size: 0.8rem; font-weight: 600; color: #354024; margin-bottom: 6px; }
-  .modal-field .lookup-row { display: flex; gap: 8px; }
-  .modal-field input {
-    flex: 1; border: 1px solid var(--tan); border-radius: 8px; padding: 9px 12px;
-    font-size: 0.88rem; font-family: var(--font-body); background: #fff; color: #354024;
-  }
-  .modal-field input:focus { outline: none; border-color: #4c3d19; }
-  .lookup-btn {
-    border: 1px solid var(--line); background: var(--paper-raised); color: #4c3d19; font-weight: 700;
-    border-radius: 8px; padding: 9px 14px; font-size: 0.8rem; cursor: pointer; font-family: var(--font-body);
-    white-space: nowrap;
-  }
-  .lookup-btn:hover { border-color: #4c3d19; }
-  .lookup-btn:disabled { opacity: 0.6; cursor: default; }
-  .lookup-status { font-size: 0.78rem; margin-top: 6px; min-height: 1.1em; }
-  .lookup-status.ok { color: #354024; }
-  .lookup-status.error { color: #8b4a3a; }
-  .modal-actions { display: flex; gap: 10px; margin-top: 22px; }
-  .modal-actions button {
-    flex: 1; border: none; border-radius: 10px; padding: 11px; font-size: 0.88rem; font-weight: 700;
-    cursor: pointer; font-family: var(--font-body);
-  }
-  .modal-cancel-btn { background: var(--paper-raised); color: #4c3d19; border: 1px solid var(--line); }
-  .modal-submit-btn { background: var(--moss-700); color: #fff; }
-  .modal-submit-btn:disabled { opacity: 0.6; cursor: default; }
 </style>
 </head>
 <body>
@@ -259,48 +212,11 @@
 </header>
 
 <main class="main">
-  <div class="greeting-row">
-    <h1 class="greeting" id="greeting">안녕하세요, 선생님</h1>
-    <button class="register-btn" id="open-register-btn" type="button">+ 환자 등록</button>
-  </div>
+  <h1 class="greeting" id="greeting">안녕하세요, 선생님</h1>
   <p class="greeting-sub" id="greeting-sub">담당 환자 0명</p>
 
   <div class="patient-grid" id="patient-grid"></div>
 </main>
-
-<div class="modal-overlay" id="register-modal">
-  <div class="modal-card">
-    <h2>환자 등록</h2>
-    <p class="modal-sub">병원 고유 ID를 입력하고 조회하면 환자 정보가 자동으로 채워집니다.</p>
-
-    <div class="modal-field">
-      <label for="lookup-unique-id">병원 고유 ID (5자리)</label>
-      <div class="lookup-row">
-        <input type="text" id="lookup-unique-id" placeholder="예: 13905" maxlength="5" inputmode="numeric">
-        <button class="lookup-btn" id="lookup-btn" type="button">조회</button>
-      </div>
-      <div class="lookup-status" id="lookup-status"></div>
-    </div>
-
-    <div class="modal-field">
-      <label for="reg-name">이름</label>
-      <input type="text" id="reg-name" placeholder="환자 이름">
-    </div>
-    <div class="modal-field">
-      <label for="reg-age">나이</label>
-      <input type="number" id="reg-age" placeholder="나이" min="1">
-    </div>
-    <div class="modal-field">
-      <label for="reg-diagnosis">진단명</label>
-      <input type="text" id="reg-diagnosis" placeholder="진단명">
-    </div>
-
-    <div class="modal-actions">
-      <button class="modal-cancel-btn" id="cancel-register-btn" type="button">취소</button>
-      <button class="modal-submit-btn" id="submit-register-btn" type="button">등록</button>
-    </div>
-  </div>
-</div>
 
 <style>
   /* ---------- 챗봇 위젯 ---------- */
@@ -352,29 +268,20 @@
   sendBtn.addEventListener('click', sendMessage);
   inputField.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
 
-  async function sendMessage() {
+  function sendMessage() {
     const text = inputField.value.trim();
     if (!text) return;
     appendMsg('user', text);
     inputField.value = '';
-
-    sendBtn.disabled = true;
-    inputField.disabled = true;
-    try {
-      const res = await fetch('/api/doctor/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text }),
-      });
-      const data = await res.json();
-      appendMsg('bot', data.reply || '죄송합니다, 지금은 답변할 수 없습니다.');
-    } catch (err) {
-      appendMsg('bot', '죄송합니다, 지금은 답변할 수 없습니다.');
-    } finally {
-      sendBtn.disabled = false;
-      inputField.disabled = false;
-      inputField.focus();
-    }
+    setTimeout(() => {
+      const responses = [
+        '해당 환자의 최근 출석률은 주간 요약 탭에서 확인하실 수 있습니다.',
+        '통증 관련 내용은 챗봇 로그 탭에서 상세히 확인 가능합니다.',
+        '운동 배정을 조정하시려면 환자 상세 → 운동 배정 탭을 이용해주세요.',
+        '최근 세션 기록을 분석 중입니다. 잠시 후 결과를 안내드리겠습니다.',
+      ];
+      appendMsg('bot', responses[Math.floor(Math.random() * responses.length)]);
+    }, 700);
   }
 
   function appendMsg(role, text) {
@@ -402,11 +309,7 @@
 
     // 담당 환자 목록 + 요약 데이터
     const res = await fetch('/api/doctor/patients-summary');
-    let patients = await res.json();
-    if (!res.ok || !Array.isArray(patients)) {
-      console.error('담당 환자 목록을 불러오지 못했습니다:', patients);
-      patients = [];
-    }
+    const patients = await res.json();
 
     const today = new Date();
     const dateStr = `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일`;
@@ -491,116 +394,6 @@
   });
 
   init();
-</script>
-
-<script>
-  // --- 환자 등록 모달 ---
-  const registerModal = document.getElementById('register-modal');
-  const openRegisterBtn = document.getElementById('open-register-btn');
-  const cancelRegisterBtn = document.getElementById('cancel-register-btn');
-  const submitRegisterBtn = document.getElementById('submit-register-btn');
-  const lookupBtn = document.getElementById('lookup-btn');
-  const lookupInput = document.getElementById('lookup-unique-id');
-  const lookupStatus = document.getElementById('lookup-status');
-  const regNameInput = document.getElementById('reg-name');
-  const regAgeInput = document.getElementById('reg-age');
-  const regDiagnosisInput = document.getElementById('reg-diagnosis');
-  let lookedUpJoint = null;
-
-  function resetRegisterForm() {
-    lookupInput.value = '';
-    regNameInput.value = '';
-    regAgeInput.value = '';
-    regDiagnosisInput.value = '';
-    lookupStatus.textContent = '';
-    lookupStatus.className = 'lookup-status';
-    lookedUpJoint = null;
-  }
-
-  openRegisterBtn.addEventListener('click', () => {
-    resetRegisterForm();
-    registerModal.classList.add('open');
-  });
-
-  cancelRegisterBtn.addEventListener('click', () => {
-    registerModal.classList.remove('open');
-  });
-
-  registerModal.addEventListener('click', (e) => {
-    if (e.target === registerModal) registerModal.classList.remove('open');
-  });
-
-  lookupBtn.addEventListener('click', async () => {
-    const uid = lookupInput.value.trim();
-    if (!uid) return;
-
-    lookupBtn.disabled = true;
-    lookupStatus.textContent = '병원 정보에서 조회 중이에요...';
-    lookupStatus.className = 'lookup-status';
-
-    try {
-      const res = await fetch(`/api/hospital-lookup/${encodeURIComponent(uid)}`);
-      if (res.status === 404) {
-        lookupStatus.textContent = '일치하는 환자 정보를 찾을 수 없어요. ID를 다시 확인해주세요.';
-        lookupStatus.className = 'lookup-status error';
-        return;
-      }
-      if (!res.ok) {
-        lookupStatus.textContent = '조회 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.';
-        lookupStatus.className = 'lookup-status error';
-        return;
-      }
-      const data = await res.json();
-      regNameInput.value = data.name || '';
-      regAgeInput.value = data.age || '';
-      regDiagnosisInput.value = data.diagnosis || '';
-      lookedUpJoint = data.joint || null;
-      lookupStatus.textContent = `병원 정보에서 ${data.name}님 정보를 불러왔어요. 확인 후 등록해주세요.`;
-      lookupStatus.className = 'lookup-status ok';
-    } catch (err) {
-      lookupStatus.textContent = '조회 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.';
-      lookupStatus.className = 'lookup-status error';
-    } finally {
-      lookupBtn.disabled = false;
-    }
-  });
-
-  submitRegisterBtn.addEventListener('click', async () => {
-    const name = regNameInput.value.trim();
-    if (!name) {
-      lookupStatus.textContent = '이름을 입력해주세요.';
-      lookupStatus.className = 'lookup-status error';
-      return;
-    }
-
-    submitRegisterBtn.disabled = true;
-    try {
-      const res = await fetch('/api/patients', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          age: regAgeInput.value ? parseInt(regAgeInput.value) : null,
-          diagnosis: regDiagnosisInput.value.trim(),
-          joint: lookedUpJoint,
-        }),
-      });
-      if (!res.ok) {
-        lookupStatus.textContent = '등록에 실패했어요. 입력값을 확인해주세요.';
-        lookupStatus.className = 'lookup-status error';
-        return;
-      }
-      const patient = await res.json();
-      registerModal.classList.remove('open');
-      await init();
-      alert(`${patient.name}님 등록 완료! 환자 고유번호(카톡 신원확인용): ${patient.id}`);
-    } catch (err) {
-      lookupStatus.textContent = '등록 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.';
-      lookupStatus.className = 'lookup-status error';
-    } finally {
-      submitRegisterBtn.disabled = false;
-    }
-  });
 </script>
 
 </body>

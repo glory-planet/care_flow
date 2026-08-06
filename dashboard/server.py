@@ -1,46 +1,50 @@
-import json
 import os
 import subprocess
 import sys
-import tempfile
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
-from flask import Flask, jsonify, request, redirect, send_from_directory, session
+from flask import Flask, jsonify, request, redirect, send_file, send_from_directory, session
 
 from dashboard.data_store import (
     DEFAULT_STORE_PATH,
-    add_patient,
-    append_chat_log,
-    append_session,
-    assign_patient_to_doctor,
     authenticate_user,
     get_patient,
     get_patient_assignments,
     get_patient_sessions,
     get_patients,
-    get_session_by_id,
     load_store,
     save_assignments,
     save_patient_assignments,
 )
-from dashboard.exercise_library import EXERCISE_NAMES
-from dashboard.hospital_rag import lookup_patient_by_unique_id
-from dashboard.kakao_skill import handle_skill_request
-from dashboard.llm_client import generate_reply
-from dashboard.video_storage import get_playback_url, upload_video
-from video_analyzer import analyze_video
 
+DEMO_PIN = "1234"
 PATIENT_NAME = "홍은결"
+EXERCISE_NAMES = {
+    "1": "스쿼트",
+    "2": "양팔원그리기",
+    "3": "벽스트레칭",
+    "4": "만세자세",
+    "5": "사이드레그레이즈",
+    "6": "한발서기균형",
+    "7": "오버헤드스쿼트",
+    "8": "잭점프",
+}
 DASHBOARD_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(DASHBOARD_DIR)
+MAIN_PY_PATH = os.path.join(PROJECT_ROOT, "main.py")
 STRETCH_REMINDER_PATH = os.path.join(PROJECT_ROOT, "stretch_reminder.py")
+RECORDINGS_DIR = os.path.join(DASHBOARD_DIR, "recordings")
 
 STORE_PATH = DEFAULT_STORE_PATH
 stretch_reminder_process = None
 
 app = Flask(__name__)
 app.secret_key = "sesak-care-dev-secret-key-2026"
+
+
+def _today():
+    return date.today().isoformat()
 
 
 def build_recording_filename(exercise_key, session_id, timestamp=None):
@@ -112,81 +116,58 @@ def serve_assets(filepath):
     return send_from_directory(os.path.join(DASHBOARD_DIR, "assets"), filepath)
 
 
-@app.route("/api/upload-exercise-video", methods=["POST"])
-def upload_exercise_video():
-    """웹 환자 화면에서 브라우저가 녹화한 운동 영상을 받아 서버에서 분석하고 세션을 저장한다.
-
-    main.py가 서버 프로세스 안에서 로컬 웹캠(cv2.VideoCapture(0))을 직접 열던 이전 방식은
-    EC2 등 헤드리스 서버 배포 환경에서는 카메라 자체가 없어 동작하지 않는다(2026-08-06 확인).
-    이제 웹캠 캡처는 브라우저(MediaRecorder)가 담당하고, 서버는 카카오 영상 경로와 동일하게
-    "파일을 받아서 analyze_video()로 분석"만 한다 — pose 추적 로직을 브라우저로 포팅하지 않고도
-    클라우드 배포와 호환되며, 세트/휴식 분리 로직(video_analyzer._split_into_sets)을 카카오/웹
-    양쪽이 그대로 공유한다.
-    """
-    exercise_key = request.form.get("exercise_key")
-    patient_id = request.form.get("patient_id")
-    video_file = request.files.get("video")
-
-    if not exercise_key or exercise_key not in EXERCISE_NAMES:
-        return jsonify({"error": "invalid exercise_key"}), 400
-    if video_file is None:
-        return jsonify({"error": "video file is required"}), 400
-
+@app.route("/api/assignments", methods=["GET"])
+def get_assignments():
     store = load_store(STORE_PATH)
-    assignment = next(
-        (a for a in store["assignments"] if a.get("patient_id") == patient_id and a["exercise_key"] == exercise_key),
-        None,
-    )
+    today = _today()
+    completed_keys = {
+        s["exercise_key"]
+        for s in store["sessions"]
+        if s.get("ended_at", "").startswith(today) and s.get("target_reached")
+    }
+    result = [
+        {**a, "completed": a["exercise_key"] in completed_keys}
+        for a in store["assignments"]
+    ]
+    return jsonify(result)
+
+
+@app.route("/api/assignments", methods=["POST"])
+def post_assignments():
+    assignments = request.get_json()["assignments"]
+    save_assignments(STORE_PATH, assignments)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/verify-pin", methods=["POST"])
+def verify_pin():
+    pin = request.get_json().get("pin")
+    return jsonify({"ok": pin == DEMO_PIN})
+
+
+@app.route("/api/start-exercise", methods=["POST"])
+def start_exercise():
+    exercise_key = request.get_json()["exercise_key"]
+    store = load_store(STORE_PATH)
+    assignment = next((a for a in store["assignments"] if a["exercise_key"] == exercise_key), None)
     target_reps = assignment["target_reps"] if assignment else None
 
     session_id = uuid.uuid4().hex[:8]
-    # 분석은 로컬 임시 파일로 해야 하므로(analyze_video가 cv2.VideoCapture로 파일 경로를 염),
-    # 잠시 EC2 로컬 디스크의 임시 경로에 저장했다가 분석 후 S3로 올리고 로컬 파일은 지운다.
-    tmp_dir = tempfile.gettempdir()
-    local_filename = build_recording_filename(exercise_key, session_id)
-    local_path = os.path.join(tmp_dir, local_filename)
-    video_file.save(local_path)
+    os.makedirs(RECORDINGS_DIR, exist_ok=True)
+    output_path = os.path.join(RECORDINGS_DIR, build_recording_filename(exercise_key, session_id))
 
-    started_at = datetime.now(timezone.utc).isoformat()
-    try:
-        result = analyze_video(local_path, exercise_key)
-    except Exception:
-        app.logger.exception("web video analysis failed")
-        return jsonify({"error": "analysis_failed"}), 500
-    finally:
-        pass  # 업로드 성공 여부와 무관하게 아래에서 로컬 파일을 정리한다.
+    cmd = [
+        sys.executable, MAIN_PY_PATH,
+        "--exercise", exercise_key,
+        "--output", output_path,
+        "--session-id", session_id,
+        "--store", STORE_PATH,
+    ]
+    if target_reps is not None:
+        cmd += ["--target-reps", str(target_reps)]
 
-    s3_key = f"sessions/web/{session_id}/{local_filename}"
-    try:
-        upload_video(local_path, s3_key)
-    except Exception:
-        app.logger.exception("video upload to S3 failed")
-        return jsonify({"error": "upload_failed"}), 500
-    finally:
-        try:
-            os.remove(local_path)
-        except OSError:
-            pass
-
-    final_value = result["final_value"]
-    target_reached = target_reps is not None and final_value >= target_reps
-    record = {
-        "session_id": session_id,
-        "exercise_key": exercise_key,
-        "started_at": started_at,
-        "ended_at": datetime.now(timezone.utc).isoformat(),
-        "video_path": s3_key if result["pose_detected"] else None,
-        "final_count": final_value,
-        "target_reached": target_reached,
-        "patient_id": patient_id,
-        "source": "web_video",
-        "sets": result["sets"],
-        "rests": result["rests"],
-        "pose_detected": result["pose_detected"],
-    }
-    append_session(STORE_PATH, record)
-
-    return jsonify(record), 201
+    subprocess.Popen(cmd, cwd=PROJECT_ROOT)
+    return jsonify({"session_id": session_id})
 
 
 @app.route("/api/sessions", methods=["GET"])
@@ -198,78 +179,17 @@ def get_sessions():
 
 @app.route("/api/video/<session_id>", methods=["GET"])
 def get_video(session_id):
-    """세션에 연결된 영상을 재생할 수 있는 곳으로 리다이렉트한다.
-
-    영상은 이제 S3에 저장되므로(`video_path`가 로컬 파일 경로가 아니라 S3 key), 서버가 파일을
-    직접 스트리밍하지 않고 presigned GET URL(1시간 유효)로 302 리다이렉트한다 — EC2가 대용량
-    영상 트래픽을 직접 감당하지 않고 S3가 처리하게 한다.
-    """
-    session = get_session_by_id(session_id)
-    if session is None or not session.get("video_path"):
+    store = load_store(STORE_PATH)
+    session = next((s for s in store["sessions"] if s["session_id"] == session_id), None)
+    if session is None or not session.get("video_path") or not os.path.exists(session["video_path"]):
         return jsonify({"error": "video not found"}), 404
-    try:
-        url = get_playback_url(session["video_path"])
-    except Exception:
-        app.logger.exception("failed to generate video playback url")
-        return jsonify({"error": "video not found"}), 404
-    return redirect(url)
+    return send_file(session["video_path"])
 
 
 @app.route("/api/patients", methods=["GET"])
 def list_patients():
     patients = get_patients(STORE_PATH)
     return jsonify(patients)
-
-
-@app.route("/api/hospital-lookup/<unique_id>", methods=["GET"])
-def hospital_lookup(unique_id):
-    """병원 정보(가짜 EMR/S3 Vectors RAG)에서 고유 ID로 환자 정보를 조회한다.
-
-    환자 등록 화면에서 주치의가 고유 ID를 입력하면 이름/나이/진단명을 자동완성하는 데 쓴다.
-    """
-    user = session.get("user")
-    if not user or user["role"] != "doctor":
-        return jsonify({"error": "forbidden"}), 403
-
-    try:
-        result = lookup_patient_by_unique_id(unique_id)
-    except Exception:
-        app.logger.exception("hospital lookup failed")
-        return jsonify({"error": "lookup_unavailable"}), 503
-
-    if result is None:
-        return jsonify({"error": "not found"}), 404
-    return jsonify(result)
-
-
-@app.route("/api/patients", methods=["POST"])
-def register_patient():
-    """신규 환자를 등록한다. id와 registration_number는 동일한 5자리 고유번호로 발급된다."""
-    user = session.get("user")
-    if not user or user["role"] != "doctor":
-        return jsonify({"error": "forbidden"}), 403
-
-    data = request.get_json(silent=True) or {}
-    name = (data.get("name") or "").strip()
-    if not name:
-        return jsonify({"error": "name is required"}), 400
-
-    age = data.get("age")
-    diagnosis = (data.get("diagnosis") or "").strip()
-    joint = data.get("joint")
-
-    patient = add_patient(STORE_PATH, name, age, diagnosis, joint)
-    assign_patient_to_doctor(STORE_PATH, user["username"], patient["id"])
-
-    # 세션에 캐시된 patient_ids도 갱신해서 이번 요청부터 바로 목록에 보이게 한다.
-    # dict를 in-place로 mutate하면 Flask 세션이 변경을 감지하지 못할 수 있으므로
-    # session["user"] 전체를 새 dict로 재할당한다.
-    patient_ids = list(user.get("patient_ids") or [])
-    if patient["id"] not in patient_ids:
-        patient_ids.append(patient["id"])
-    session["user"] = {**user, "patient_ids": patient_ids}
-
-    return jsonify(patient), 201
 
 
 @app.route("/api/patients/<patient_id>", methods=["GET"])
@@ -282,7 +202,7 @@ def get_patient_detail(patient_id):
 
 @app.route("/api/patients/<patient_id>/assignments", methods=["GET"])
 def get_patient_assignments_api(patient_id):
-    today = date.today().isoformat()
+    today = _today()
     assignments = get_patient_assignments(STORE_PATH, patient_id)
     sessions = get_patient_sessions(STORE_PATH, patient_id)
     completed_keys = {
@@ -323,149 +243,6 @@ def get_patient_sessions_api(patient_id):
     return jsonify(result)
 
 
-PATIENT_CHAT_SYSTEM_PROMPT = (
-    "당신은 재활 운동 앱 'Care Flow'의 컴패니언 캐릭터 '새싹이'입니다. "
-    "환자를 따뜻하고 다정하게 격려하는 말투로 짧게 대답하세요. "
-    "의학적 진단이나 처방은 하지 말고, 통증을 호소하면 주치의에게 전달하겠다고 안내하세요."
-)
-
-
-def _require_message(data):
-    return data.get("message", "").strip()
-
-
-def _build_patient_chat_context(patient_id):
-    sessions = get_patient_sessions(STORE_PATH, patient_id)
-    cutoff = (date.today() - timedelta(days=30)).isoformat()
-    recent = [s for s in sessions if s.get("ended_at", "") >= cutoff]
-    if not recent:
-        return "최근 30일 운동 기록: 없음"
-    lines = [
-        f"- {s.get('ended_at', '')[:10]} "
-        f"{EXERCISE_NAMES.get(s.get('exercise_key', ''), s.get('exercise_key', ''))} "
-        f"{'목표 달성' if s.get('target_reached') else '목표 미달성'}"
-        for s in recent
-    ]
-    return "최근 30일 운동 기록:\n" + "\n".join(lines)
-
-
-@app.route("/api/chat", methods=["POST"])
-def patient_chat():
-    user = session.get("user")
-    if not user or user["role"] != "patient":
-        return jsonify({"error": "forbidden"}), 403
-
-    if not user.get("patient_id"):
-        return jsonify({"error": "forbidden"}), 403
-
-    message = _require_message(request.get_json(silent=True) or {})
-    if not message:
-        return jsonify({"error": "message is required"}), 400
-
-    patient_id = user["patient_id"]
-
-    context = _build_patient_chat_context(patient_id)
-    try:
-        reply = generate_reply(f"{PATIENT_CHAT_SYSTEM_PROMPT}\n\n{context}", message)
-    except Exception:
-        app.logger.exception("LLM call failed")
-        return jsonify({"error": "llm_unavailable"}), 503
-
-    append_chat_log(STORE_PATH, {
-        "patient_id": patient_id, "channel": "web", "role": "user",
-        "message": message, "timestamp": datetime.now().isoformat(),
-    })
-    append_chat_log(STORE_PATH, {
-        "patient_id": patient_id, "channel": "web", "role": "bot",
-        "message": reply, "timestamp": datetime.now().isoformat(),
-    })
-
-    return jsonify({"reply": reply})
-
-
-DOCTOR_CHAT_SYSTEM_PROMPT = (
-    "당신은 재활 운동 앱 'Care Flow'의 주치의용 AI 어시스턴트입니다. "
-    "아래 제공된 환자 데이터만 근거로 간결하고 사실 기반으로 답변하세요. "
-    "데이터에 없는 내용은 추측하지 말고 모른다고 답하세요."
-)
-
-
-def _summarize_patient_for_doctor_chat(store, patient_id, week_start, today):
-    patient = next((p for p in store["patients"] if p["id"] == patient_id), None)
-    if patient is None:
-        return None
-    sessions_all = [s for s in store["sessions"] if s.get("patient_id") == patient_id]
-    recent = [s for s in sessions_all if s.get("ended_at", "")[:10] >= week_start.isoformat()]
-    reached = sum(1 for s in recent if s.get("target_reached"))
-    return (
-        f"- {patient['name']} (id={patient_id}, {patient.get('diagnosis', '')}): "
-        f"최근 7일 세션 {len(recent)}건, 목표 달성 {reached}건"
-    )
-
-
-def _build_doctor_chat_context(patient_ids, target_patient_id):
-    store = load_store(STORE_PATH)
-    today = date.today()
-    week_start = today - timedelta(days=6)
-
-    if target_patient_id:
-        line = _summarize_patient_for_doctor_chat(store, target_patient_id, week_start, today)
-        if line is None:
-            return None
-        return f"환자 정보:\n{line}"
-
-    lines = [
-        _summarize_patient_for_doctor_chat(store, pid, week_start, today)
-        for pid in patient_ids
-    ]
-    lines = [l for l in lines if l is not None]
-    return "담당 환자 전체 요약:\n" + ("\n".join(lines) if lines else "담당 환자 없음")
-
-
-@app.route("/api/doctor/chat", methods=["POST"])
-def doctor_chat():
-    user = session.get("user")
-    if not user or user["role"] != "doctor":
-        return jsonify({"error": "forbidden"}), 403
-
-    data = request.get_json(silent=True) or {}
-    message = _require_message(data)
-    target_patient_id = data.get("patient_id")
-    if not message:
-        return jsonify({"error": "message is required"}), 400
-
-    patient_ids = user.get("patient_ids") or []
-
-    if target_patient_id and target_patient_id not in patient_ids:
-        return jsonify({"error": "forbidden"}), 403
-
-    context = _build_doctor_chat_context(patient_ids, target_patient_id)
-    if context is None:
-        return jsonify({"error": "patient not found"}), 404
-
-    try:
-        reply = generate_reply(f"{DOCTOR_CHAT_SYSTEM_PROMPT}\n\n{context}", message)
-    except Exception:
-        app.logger.exception("LLM call failed")
-        return jsonify({"error": "llm_unavailable"}), 503
-
-    return jsonify({"reply": reply})
-
-
-def build_stats_summary(active_days, total_days, achieve_rate):
-    """주간 통계 요약 문장을 생성한다."""
-    attend_rate = round(active_days / total_days * 100) if total_days > 0 else 0
-    tail = (
-        "목표 달성이 우수합니다." if achieve_rate >= 80 else
-        "꾸준히 참여하고 있으나 목표 미달성이 확인됩니다." if achieve_rate >= 50 else
-        "출석 독려가 필요합니다."
-    )
-    return (
-        f"최근 7일 출석률 {attend_rate}%({active_days}/{total_days}일). "
-        f"최근 7일 배정 운동 달성률은 {achieve_rate}%입니다. {tail}"
-    )
-
-
 @app.route("/api/patients/<patient_id>/stats", methods=["GET"])
 def get_patient_stats(patient_id):
     """주간/월간 달성률을 반환한다."""
@@ -495,14 +272,6 @@ def get_patient_stats(patient_id):
     week_total, week_achieved = count_for_range(week_start, today)
     month_total, month_achieved = count_for_range(month_start, today)
 
-    rolling_start = today - timedelta(days=6)
-    active_days = len({
-        s.get("ended_at", "")[:10] for s in sessions
-        if rolling_start.isoformat() <= s.get("ended_at", "")[:10] <= today.isoformat()
-    })
-    rolling_total, rolling_achieved = count_for_range(rolling_start, today)
-    rolling_rate = round(rolling_achieved / rolling_total * 100) if rolling_total > 0 else 0
-
     # 캘린더용: 세션이 있는 날짜 목록과 해당 날짜의 달성 여부
     session_dates = {}
     for s in sessions:
@@ -513,13 +282,11 @@ def get_patient_stats(patient_id):
         if s.get("target_reached"):
             session_dates[d]["reached"] += 1
 
-    week_rate = round(week_achieved / week_total * 100) if week_total > 0 else 0
-
     return jsonify({
         "weekly": {
             "total": week_total,
             "achieved": week_achieved,
-            "rate": week_rate,
+            "rate": round(week_achieved / week_total * 100) if week_total > 0 else 0,
         },
         "monthly": {
             "total": month_total,
@@ -527,13 +294,6 @@ def get_patient_stats(patient_id):
             "rate": round(month_achieved / month_total * 100) if month_total > 0 else 0,
         },
         "session_dates": session_dates,
-        "attendance": {
-            "active_days": active_days,
-            "total_days": 7,
-            "rate": round(active_days / 7 * 100),
-            "achieve_rate": rolling_rate,
-        },
-        "summary": build_stats_summary(active_days, 7, rolling_rate),
     })
 
 
@@ -558,20 +318,6 @@ def stretch_reminder_stop():
         stretch_reminder_process.terminate()
     stretch_reminder_process = None
     return jsonify({"running": False})
-
-
-@app.route("/kakao/skill", methods=["POST"])
-def kakao_skill():
-    payload = request.get_json(silent=True) or {}
-    if os.environ.get("KAKAO_DEBUG_LOG"):
-        try:
-            debug_path = os.path.join(PROJECT_ROOT, "kakao_debug_log.jsonl")
-            with open(debug_path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(payload, ensure_ascii=False) + "\n")
-        except Exception:
-            app.logger.exception("failed to write kakao debug log")
-    response = handle_skill_request(STORE_PATH, payload)
-    return jsonify(response)
 
 
 @app.route("/api/doctor/patients-summary", methods=["GET"])

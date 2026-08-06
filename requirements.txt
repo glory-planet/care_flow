@@ -3,6 +3,3 @@ mediapipe
 numpy
 pytest
 flask
-boto3
-gunicorn
-moto[dynamodb]
