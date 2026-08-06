@@ -125,15 +125,23 @@ IAM: Lambda 실행 역할별로 최소권한 분리(DynamoDB 핸들러는 Dynamo
   - Trust Policy — `ec2.amazonaws.com`만 허용 (양호)
 - [x] 결론: Bedrock 정책 하나를 제외하면 전부 이미 리소스 ARN으로 스코프된 최소권한 상태 — 추가 조치 불필요
 
-### Phase 5: Cognito 인증 전환
+### Phase 5: Cognito 인증 전환 — ✅ 완료 (2026-08-06)
 
-**대상 파일:** `dashboard/server.py`(로그인/세션 검증 전체), `dashboard/data_store.py`(`authenticate_user` 대체), 모든 HTML 파일의 로그인 흐름
+**대상 파일:** `dashboard/cognito_auth.py`(신규), `dashboard/server.py`(로그인 라우트), `tests/test_server.py`
 
-- [ ] Cognito User Pool 생성, 그룹 2개(`doctor`, `patient`)
-- [ ] 기존 데모 계정(`doctor1`, `patient1`, `patient2`, `patient3`)을 Cognito 사용자로 이관, 비밀번호 재설정 또는 임시 비밀번호 발급
-- [ ] 로그인 흐름을 Cognito Hosted UI 또는 SDK 기반으로 교체 — 로그인 성공 시 ID 토큰을 받아 role(그룹 클레임)과 `patient_id`(커스텀 속성)를 클라이언트가 저장
-- [ ] 서버(또는 API Gateway 오서라이저)는 매 요청마다 이 토큰을 검증
-- [ ] **병행 운영 기간 필수**: Cognito 전환 중 기존 세션 로그인이 완전히 끊기지 않도록, 전환 완료 후 검증까지 마칠 때까지는 EC2+Flask 세션 로그인 경로를 즉시 삭제하지 않는다
+**설계 결정:** 표준 OAuth Hosted UI 리다이렉트 방식이 아니라 **서버사이드 관리자 인증 API**(`AdminInitiateAuth`)를 택함 — 기존 `login.html`의 아이디/비번 폼과 `/api/login` 요청/응답 형식, `session["user"]` 구조, 역할별 화면 분기(`/dashboard` 라우트)를 전혀 건드리지 않고 "인증 검증 방식만 Cognito로 교체"하는 게 목표였기 때문. 리스크가 가장 큰 Phase였는데 이 방식으로 변경 범위를 최소화함.
+
+- [x] User Pool 생성(`us-east-1_nEWekcoxa`), custom 속성 `patient_id`/`patient_ids` 추가, 비밀번호 정책을 기존 데모 비밀번호(`demo1234`, 8자)와 호환되게 설정(대소문자/숫자/특수문자 강제 없음)
+- [x] App Client 생성(`5fnfa5s6gckbdcp4mmla7bo0mg`), `ALLOW_ADMIN_USER_PASSWORD_AUTH` 플로우 허용
+- [x] 그룹 2개 생성(`doctor`, `patient`)
+- [x] 기존 데모 계정 4개(`doctor1`, `patient1`, `patient2`, `patient3`)를 Cognito 사용자로 생성, 영구 비밀번호(`demo1234`) 설정, 그룹 배정, `custom:patient_id`/`custom:patient_ids` 속성 설정 (`.aws-careflow/create_cognito_users.py`, 재실행 가능)
+- [x] `dashboard/cognito_auth.py` 신규: `authenticate_user(username, password)` — `AdminInitiateAuth`로 인증 후 `AdminGetUser`(속성)+`AdminListGroupsForUser`(역할) 조회해서 예전 `data_store.authenticate_user()`와 동일한 모양의 dict 반환
+- [x] `server.py`의 `/api/login`이 `data_store.authenticate_user` 대신 `cognito_auth.authenticate_user` 호출하도록 교체, 세션 구조는 완전히 동일하게 유지
+- [x] 신규 테스트 2개 추가(`test_login_success_sets_session_from_cognito`, `test_login_failure_returns_ok_false`, boto3 Cognito 호출은 `cognito_authenticate_user` 함수 자체를 monkeypatch해서 목업)
+- [x] 마이그레이션 중 부수적으로 발견한 회귀 수정: `append_chat_log`의 정렬키 타이브레이커를 `uuid4`(무작위)에서 `time.monotonic_ns()`(단조증가)로 변경 — 같은 timestamp로 연속 저장되는 경우(카카오 일반대화의 사용자발화+봇응답) 순서가 무작위로 뒤바뀌는 문제였음
+- [x] pytest 전체 153개 통과(신규 2개 포함)
+- [x] EC2 IAM 역할에 `careflow-cognito-access` 정책 추가(해당 User Pool ARN으로 한정, AdminInitiateAuth/AdminGetUser/AdminListGroupsForUser)
+- [x] EC2 배포 후 실 서버에서 doctor1/patient1 양쪽 역할로 실제 로그인 테스트 — 세션, `/api/me`, 배정 조회까지 정상 동작 확인. 8단계 smoke test 전체 통과, 오염 데이터 정리 완료
 
 ### Phase 6: API Gateway + Lambda
 

@@ -8,13 +8,13 @@ from datetime import date, datetime, timedelta, timezone
 
 from flask import Flask, jsonify, request, redirect, send_from_directory, session
 
+from dashboard.cognito_auth import authenticate_user as cognito_authenticate_user
 from dashboard.data_store import (
     DEFAULT_STORE_PATH,
     add_patient,
     append_chat_log,
     append_session,
     assign_patient_to_doctor,
-    authenticate_user,
     get_patient,
     get_patient_assignments,
     get_patient_sessions,
@@ -77,10 +77,15 @@ def doctor_patient_detail(patient_id):
 
 @app.route("/api/login", methods=["POST"])
 def login():
+    """Cognito User Pool로 로그인을 인증한다(Phase 5, 2026-08-06 — DynamoDB 평문 비교 대체).
+
+    세션 구조(session["user"])와 화면 분기 로직(/dashboard 라우트)은 이전과 동일하게
+    유지한다 — 인증 검증 방식만 Cognito로 바뀌었다.
+    """
     data = request.get_json()
     username = data.get("username", "")
     password = data.get("password", "")
-    user = authenticate_user(STORE_PATH, username, password)
+    user = cognito_authenticate_user(username, password)
     if user is None:
         return jsonify({"ok": False, "error": "invalid credentials"})
     session["user"] = {

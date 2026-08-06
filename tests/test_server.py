@@ -18,6 +18,45 @@ def client(tmp_path, monkeypatch):
         yield c, store_path
 
 
+def test_login_success_sets_session_from_cognito(client, monkeypatch):
+    c, _ = client
+    monkeypatch.setattr(
+        server_module, "cognito_authenticate_user",
+        lambda username, password: {
+            "username": "doctor1", "role": "doctor", "name": "김정호",
+            "patient_id": None, "patient_ids": ["52445", "29772"],
+        },
+    )
+
+    resp = c.post(
+        "/api/login",
+        data=json.dumps({"username": "doctor1", "password": "demo1234"}),
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 200
+    assert resp.get_json() == {"ok": True, "role": "doctor", "name": "김정호"}
+
+    me_resp = c.get("/api/me")
+    me_body = me_resp.get_json()
+    assert me_body["role"] == "doctor"
+    assert me_body["patient_ids"] == ["52445", "29772"]
+
+
+def test_login_failure_returns_ok_false(client, monkeypatch):
+    c, _ = client
+    monkeypatch.setattr(server_module, "cognito_authenticate_user", lambda username, password: None)
+
+    resp = c.post(
+        "/api/login",
+        data=json.dumps({"username": "doctor1", "password": "wrong"}),
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 200
+    assert resp.get_json() == {"ok": False, "error": "invalid credentials"}
+
+
 def test_get_patient_assignments_returns_assignments_with_completed_flag(client):
     c, store_path = client
     from dashboard.data_store import save_patient_assignments

@@ -23,6 +23,7 @@ DynamoDB는 전역 리소스라 그 전략이 통하지 않는다. 대신 `moto`
 
 import os
 import random
+import time
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -338,10 +339,17 @@ def get_session_by_id(session_id):
 # --- 채팅 로그 ---
 
 def append_chat_log(path, entry):
+    """채팅 로그를 추가한다.
+
+    sort_key의 타이브레이커는 uuid가 아니라 나노초 단위 단조증가 카운터(time.monotonic_ns)를
+    쓴다 — 같은 timestamp 값으로 연속 저장되는 경우(예: 카카오 일반대화에서 사용자 발화와
+    봇 응답을 같은 `now`로 기록하는 경우)에도 실제 호출 순서가 그대로 유지되게 하기 위함.
+    uuid였다면 무작위라 순서가 뒤바뀔 수 있었다(2026-08-06, DynamoDB 마이그레이션 중 발견).
+    """
     item = dict(entry)
     patient_id = item.get("patient_id") or "_unknown"
     item["patient_id"] = patient_id
-    item["sort_key"] = f"{item.get('timestamp', '')}#{uuid.uuid4().hex[:8]}"
+    item["sort_key"] = f"{item.get('timestamp', '')}#{time.monotonic_ns()}"
     _table(TABLE_CHAT_LOGS).put_item(Item=_to_dynamo(item))
 
 
