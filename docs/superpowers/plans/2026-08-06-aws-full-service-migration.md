@@ -106,12 +106,13 @@ IAM: Lambda 실행 역할별로 최소권한 분리(DynamoDB 핸들러는 Dynamo
 - [x] EC2 배포 후 실제 서버에 대해 8단계 smoke test(로그인, 환자등록, 배정, 조회, 카카오 신원확인 등) 전부 통과 — DynamoDB 기반으로 정상 동작 확인, 테스트 오염 데이터 정리 완료
 - [x] `get_video` 라우트가 `load_store` 전체 스캔 대신 `get_session_by_id`(GSI Query)를 쓰도록 개선
 
-### Phase 3: KMS 암호화
+### Phase 3: KMS 암호화 — ✅ 완료 (2026-08-06)
 
-- [ ] 고객관리형 KMS 키 생성(`careflow-data-key`)
-- [ ] Phase 2의 DynamoDB 테이블에 KMS 암호화 적용(`SSE` 설정, AWS 관리형 키 대신 고객관리형 키 지정)
-- [ ] Phase 1의 S3 버킷에 SSE-KMS 기본 암호화 적용
-- [ ] 키 정책에 EC2/Lambda 실행 역할의 `kms:Decrypt`/`kms:GenerateDataKey` 허용 추가
+- [x] 고객관리형 KMS 키 생성(`alias/careflow-patient-data`, key id `64bec6dd-6683-4517-b818-5ae4fa7dc10a`), 키 정책에 root 전체 권한 + `careflow-ec2-bedrock-role`의 Decrypt/Encrypt/GenerateDataKey/DescribeKey 허용
+- [x] Phase 2의 DynamoDB 테이블 7개 전체에 SSE-KMS 적용(`SSEType=KMS`, 고객관리형 키 지정) — `UpdateTable`로 전환 후 전부 `Status=ENABLED` 확인
+- [x] Phase 1의 S3 버킷을 기존 SSE-S3(AES256)에서 SSE-KMS(`alias/careflow-patient-data`, BucketKeyEnabled)로 교체
+- [x] EC2 역할의 IAM 정책(`careflow-kms-usage`)에도 동일 키 사용 권한 명시적으로 추가(키 정책과 이중 문서화)
+- [x] 암호화 전환 후 실 서버에 대해 smoke test 8단계 재실행, 전부 통과 확인(전환 중 서비스 중단 없었음)
 
 ### Phase 4: IAM 권한 정리
 
