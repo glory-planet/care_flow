@@ -3,3 +3,7 @@ __pycache__/
 .pytest_cache/
 .worktrees/
 .env
+.aws-careflow/
+.claude/
+dashboard/recordings/
+*.pem

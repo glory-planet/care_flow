@@ -1,20 +1,23 @@
-import os
+import boto3
 
-from dotenv import load_dotenv
-from groq import Groq
+MODEL_ID = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+REGION = "us-east-1"
 
-load_dotenv()
+_client = None
 
-MODEL = "llama-3.3-70b-versatile"
+
+def _get_client():
+    global _client
+    if _client is None:
+        _client = boto3.client("bedrock-runtime", region_name=REGION)
+    return _client
 
 
 def generate_reply(system_prompt, user_message):
-    client = Groq(api_key=os.environ["GROQ_API_KEY"], timeout=15.0)
-    completion = client.chat.completions.create(
-        model=MODEL,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message},
-        ],
+    client = _get_client()
+    response = client.converse(
+        modelId=MODEL_ID,
+        system=[{"text": system_prompt}],
+        messages=[{"role": "user", "content": [{"text": user_message}]}],
     )
-    return completion.choices[0].message.content
+    return response["output"]["message"]["content"][0]["text"]

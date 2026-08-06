@@ -14,8 +14,8 @@
 - 인증은 세션 기반, 역할은 `doctor`/`patient` 두 가지뿐이다 — `dashboard/server.py:82-97`
 - 모든 신규 API는 기존 테스트 픽스처 패턴(`tests/test_server.py:12-18`, `tmp_path` + `monkeypatch`로 `STORE_PATH` 격리)을 따른다.
 - FE가 실제로 호출하지 않는 엔드포인트는 새로 만들지 않는다 — 아래 "FE 실사용 API 감사" 참고.
-- **(Phase 2 확정 사항, 2026-08-05)** LLM 제공자는 지금 당장은 Groq(`llama-3.3-70b-versatile`). 추후 AWS Bedrock으로 옮길 예정이므로, LLM 호출부는 반드시 `dashboard/llm_client.py`의 `generate_reply(system_prompt, user_message) -> str` 함수 하나로만 감싸고, 다른 파일에서 Groq SDK를 직접 import하지 않는다 — provider 교체 시 이 파일 하나만 고치면 되게.
-- **(Phase 2 확정 사항)** API 키는 `.env` 파일 + `python-dotenv`로 관리한다. `.env`는 반드시 `.gitignore`에 등록하고, 저장소에는 `.env.example`만 커밋한다.
+- **(Phase 2 확정 사항, 2026-08-05 → 2026-08-06 Bedrock으로 마이그레이션 완료)** LLM 제공자는 AWS Bedrock, 모델 `us.anthropic.claude-haiku-4-5-20251001-v1:0` (converse API). LLM 호출부는 `dashboard/llm_client.py`의 `generate_reply(system_prompt, user_message) -> str` 함수 하나로만 감싸고, 다른 파일에서 `boto3` bedrock-runtime 클라이언트를 직접 만들지 않는다.
+- **(Phase 2 확정 사항 → 폐기)** API 키를 `.env` + `python-dotenv`로 관리하던 방식은 Bedrock 마이그레이션으로 폐기됨. 인증은 EC2 인스턴스 프로파일(IAM 역할, `bedrock:Converse` 권한)로 처리하며, 별도 API 키/`.env` 파일이 필요 없다.
 - **(Phase 2 확정 사항)** 챗봇은 라우트를 역할별로 분리한다 — 환자용 `POST /api/chat`, 주치의용 `POST /api/doctor/chat`. 주치의용은 `patient_id`를 선택적으로 받는다: 있으면 그 환자만, 없으면 로그인한 주치의의 담당 환자 전체(`session["user"]["patient_ids"]`)를 대상으로 요약해서 답한다.
 
 ---
@@ -983,9 +983,9 @@ git commit -m "feat: wire chatbot UIs to real /api/chat and /api/doctor/chat end
 
 `chat_logs` 저장(Phase 2에서 구현)이 선행되어야 요약할 대화 데이터가 생긴다. 영상 요약은 세션의 `video_path`를 분석하는 별도 로직(현재 프로젝트엔 영상 분석 코드 없음 — mediapipe 기반 pose landmark 재분석 정도만 가능, "자세 정확도" 같은 평가지표는 새로 설계해야 함)이 필요해서 범위가 큼. 별도 계획 문서로 분리 권장.
 
-## Phase 4 (P4, 사용자 확인 후): 죽은 엔드포인트 정리
+## Phase 4 (P4): 죽은 엔드포인트 정리 — 완료 (2026-08-06)
 
-`/api/verify-pin`, 전역 `/api/assignments` 삭제 여부 확인 — 삭제 시 `tests/test_server.py`의 `test_verify_pin_correct`, `test_verify_pin_incorrect`, `test_post_then_get_assignments`, `test_get_assignments_empty_by_default`도 함께 제거.
+`/api/verify-pin`, 전역 `/api/assignments`(GET/POST) 삭제. FE 어디서도 호출하지 않음을 grep으로 재확인 후 처리. `tests/test_server.py`의 `test_verify_pin_correct`, `test_verify_pin_incorrect`, `test_post_then_get_assignments`, `test_get_assignments_empty_by_default` 함께 제거. 부수적으로 더 이상 안 쓰이는 `DEMO_PIN`, `_today()` 도 함께 제거.
 
 ---
 

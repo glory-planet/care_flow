@@ -18,37 +18,32 @@ def client(tmp_path, monkeypatch):
         yield c, store_path
 
 
-def test_get_assignments_empty_by_default(client):
-    c, _ = client
-    resp = c.get("/api/assignments")
+def test_get_patient_assignments_returns_assignments_with_completed_flag(client):
+    c, store_path = client
+    from dashboard.data_store import save_patient_assignments
+
+    save_patient_assignments(store_path, "p1", [{"exercise_key": "1", "target_reps": 12}])
+    today = datetime.now().strftime("%Y-%m-%dT00:00:00")
+    append_session(store_path, {
+        "session_id": "a", "exercise_key": "1", "patient_id": "p1",
+        "ended_at": today, "target_reached": True,
+    })
+
+    resp = c.get("/api/patients/p1/assignments")
+
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body == [{"exercise_key": "1", "target_reps": 12, "patient_id": "p1", "completed": True}]
+
+
+def test_get_patient_assignments_returns_empty_list_when_none_assigned(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+
+    resp = c.get("/api/patients/p1/assignments")
+
     assert resp.status_code == 200
     assert resp.get_json() == []
-
-
-def test_post_then_get_assignments(client):
-    c, store_path = client
-    resp = c.post(
-        "/api/assignments",
-        data=json.dumps({"assignments": [{"exercise_key": "1", "target_reps": 12}]}),
-        content_type="application/json",
-    )
-    assert resp.status_code == 200
-
-    resp = c.get("/api/assignments")
-    body = resp.get_json()
-    assert body == [{"exercise_key": "1", "target_reps": 12, "completed": False}]
-
-
-def test_verify_pin_correct(client):
-    c, _ = client
-    resp = c.post("/api/verify-pin", data=json.dumps({"pin": "1234"}), content_type="application/json")
-    assert resp.get_json() == {"ok": True}
-
-
-def test_verify_pin_incorrect(client):
-    c, _ = client
-    resp = c.post("/api/verify-pin", data=json.dumps({"pin": "0000"}), content_type="application/json")
-    assert resp.get_json() == {"ok": False}
 
 
 def test_start_exercise_launches_subprocess_without_blocking(client):
@@ -68,6 +63,36 @@ def test_start_exercise_launches_subprocess_without_blocking(client):
         called_cmd = mock_popen.call_args[0][0]
         assert "--exercise" in called_cmd
         assert "1" in called_cmd
+
+
+def test_start_exercise_passes_patient_id_to_subprocess(client):
+    c, store_path = client
+    save_assignments(store_path, [{"exercise_key": "1", "target_reps": 12}])
+
+    with patch.object(server_module.subprocess, "Popen") as mock_popen:
+        resp = c.post(
+            "/api/start-exercise",
+            data=json.dumps({"exercise_key": "1", "patient_id": "p1"}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 200
+        called_cmd = mock_popen.call_args[0][0]
+        assert "--patient-id" in called_cmd
+        assert "p1" in called_cmd
+
+
+def test_start_exercise_omits_patient_id_flag_when_not_provided(client):
+    c, store_path = client
+    save_assignments(store_path, [{"exercise_key": "1", "target_reps": 12}])
+
+    with patch.object(server_module.subprocess, "Popen") as mock_popen:
+        c.post(
+            "/api/start-exercise",
+            data=json.dumps({"exercise_key": "1"}),
+            content_type="application/json",
+        )
+        called_cmd = mock_popen.call_args[0][0]
+        assert "--patient-id" not in called_cmd
 
 
 def test_get_sessions_returns_newest_first(client):
@@ -503,3 +528,172 @@ def test_doctor_chat_returns_503_when_llm_fails(client, monkeypatch):
     )
     assert resp.status_code == 503
     assert resp.get_json()["error"]
+
+
+def _login_as_doctor(c):
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": [],
+        }
+
+
+def test_register_patient_creates_patient_with_matching_id_and_registration_number(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _login_as_doctor(c)
+
+    resp = c.post(
+        "/api/patients",
+        data=json.dumps({"name": "김민수", "age": 40, "diagnosis": "좌측 어깨 회전근개 부분파열", "joint": "어깨"}),
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 201
+    body = resp.get_json()
+    assert body["name"] == "김민수"
+    assert body["id"] == body["registration_number"]
+    assert len(body["id"]) == 5
+    assert body["id"].isdigit()
+
+    from dashboard.data_store import get_patients
+    patients = get_patients(store_path)
+    assert len(patients) == 1
+    assert patients[0]["id"] == body["id"]
+
+
+def test_register_patient_requires_name(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _login_as_doctor(c)
+
+    resp = c.post(
+        "/api/patients",
+        data=json.dumps({"age": 40, "diagnosis": "무릎 통증"}),
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 400
+
+
+def test_register_patient_forbidden_for_non_doctor(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    resp = c.post(
+        "/api/patients",
+        data=json.dumps({"name": "김민수", "age": 40, "diagnosis": "무릎 통증"}),
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 403
+
+
+def test_register_patient_forbidden_when_not_logged_in(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+
+    resp = c.post(
+        "/api/patients",
+        data=json.dumps({"name": "김민수", "age": 40, "diagnosis": "무릎 통증"}),
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 403
+
+
+def test_hospital_lookup_returns_patient_info_when_found(client, monkeypatch):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _login_as_doctor(c)
+
+    monkeypatch.setattr(
+        "dashboard.server.lookup_patient_by_unique_id",
+        lambda uid: {"unique_id": uid, "name": "조하은", "age": 41, "diagnosis": "우측 어깨 회전근개 부분파열 (급성기)", "joint": "어깨"},
+    )
+
+    resp = c.get("/api/hospital-lookup/13905")
+
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["name"] == "조하은"
+    assert body["diagnosis"] == "우측 어깨 회전근개 부분파열 (급성기)"
+
+
+def test_hospital_lookup_returns_404_when_not_found(client, monkeypatch):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _login_as_doctor(c)
+
+    monkeypatch.setattr("dashboard.server.lookup_patient_by_unique_id", lambda uid: None)
+
+    resp = c.get("/api/hospital-lookup/99999")
+
+    assert resp.status_code == 404
+
+
+def test_hospital_lookup_returns_503_when_backend_fails(client, monkeypatch):
+    c, store_path = client
+    save_assignments(store_path, [])
+    _login_as_doctor(c)
+
+    def _boom(uid):
+        raise RuntimeError("s3vectors down")
+
+    monkeypatch.setattr("dashboard.server.lookup_patient_by_unique_id", _boom)
+
+    resp = c.get("/api/hospital-lookup/13905")
+
+    assert resp.status_code == 503
+
+
+def test_hospital_lookup_forbidden_for_non_doctor(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "patient1", "role": "patient", "name": "환자",
+            "patient_id": "p1", "patient_ids": None,
+        }
+
+    resp = c.get("/api/hospital-lookup/13905")
+
+    assert resp.status_code == 403
+
+
+def test_register_patient_adds_to_doctor_patient_ids_and_updates_session(client):
+    c, store_path = client
+    save_assignments(store_path, [])
+    with c.session_transaction() as sess:
+        sess["user"] = {
+            "username": "doc1", "role": "doctor", "name": "의사",
+            "patient_id": None, "patient_ids": [],
+        }
+
+    from dashboard.data_store import load_store
+    store = load_store(store_path)
+    store["users"] = [{"username": "doc1", "role": "doctor", "name": "의사", "patient_ids": []}]
+    from dashboard.data_store import _write
+    _write(store_path, store)
+
+    resp = c.post(
+        "/api/patients",
+        data=json.dumps({"name": "김민수", "age": 40, "diagnosis": "무릎 통증"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201
+    new_id = resp.get_json()["id"]
+
+    store = load_store(store_path)
+    assert new_id in store["users"][0]["patient_ids"]
+
+    # session's cached patient_ids should also reflect the new patient without re-login
+    summary_resp = c.get("/api/doctor/patients-summary")
+    assert summary_resp.status_code == 200
+    summary_ids = [p["id"] for p in summary_resp.get_json()]
+    assert new_id in summary_ids

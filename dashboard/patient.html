@@ -91,6 +91,7 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 .exercise-item[data-status="done"] .exercise-icon { background:var(--honey-200); color:var(--honey-500); }
 .ex-body .ex-name { font-size:0.95rem; font-weight:600; }
 .ex-body .ex-reps { font-size:0.78rem; color:#354024; font-family:var(--font-stat); }
+.ex-body .ex-phase { display:block; font-size:0.72rem; color:var(--honey-500); margin-top:2px; }
 .start-btn { border:none; border-radius:10px; padding:9px 16px; font-size:0.82rem; font-weight:600; background:#4c3d19; color:var(--bone); cursor:pointer; transition:background .12s,transform .1s; font-family:var(--font-body); }
 .start-btn:hover { background:#3a2e12; }
 .start-btn:active { transform:scale(0.96); }
@@ -252,15 +253,17 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-body
 </div>
 
 <script>
+// joint/phase는 재활 단계 분류 참고용 표기다 (무릎/어깨 재활 프로토콜 표 기준).
+// 급성기(최대 보호기) -> 아급성기(중등도 보호기) -> 만성기(최소 보호기) 순으로 강도가 올라간다.
+// "6"(한 발 서기 균형)은 가이드 영상/단계 분류가 없어 배정 목록에서 제외됨 (2026-08-06).
 const EXERCISE_LIBRARY = {
-  "1": { name: "스쿼트", unit: "회" },
-  "2": { name: "양팔 원 그리기", unit: "회" },
-  "3": { name: "벽 짚고 어깨 스트레칭", unit: "회" },
-  "4": { name: "만세 자세", unit: "회" },
-  "5": { name: "사이드 레그 레이즈", unit: "회" },
-  "6": { name: "한 발 서기 균형", unit: "초" },
-  "7": { name: "오버헤드 스쿼트", unit: "회" },
-  "8": { name: "잭점프", unit: "회" },
+  "1": { name: "스쿼트", unit: "회", guideUrl: "https://youtu.be/0YAFlev6AYg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
+  "2": { name: "양팔 원 그리기", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Pendulum+Exercise+Shoulder+Rehab", joint: "어깨", phase: "급성기(최대 보호기)" },
+  "3": { name: "벽 짚고 어깨 스트레칭", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wall+Walk+Shoulder+Rehab", joint: "어깨", phase: "아급성기(중등도 보호기)" },
+  "4": { name: "만세 자세", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wand+Exercise+Shoulder+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)" },
+  "5": { name: "사이드 레그 레이즈", unit: "회", guideUrl: "https://youtu.be/U4L_6JEv9Jg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
+  "7": { name: "오버헤드 스쿼트", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Overhead+Press+Shoulder+Rehab", joint: "어깨", phase: "만성기(최소 보호기)" },
+  "8": { name: "잭점프", unit: "회", guideUrl: "https://youtu.be/5rTFGRGQupI", joint: "무릎", phase: "만성기(최소 보호기)" },
 };
 
 let currentUser = null;
@@ -346,15 +349,17 @@ function renderExercises() {
     const iconStyle = done
       ? `background:#5c4a20;color:#e6a03e;`
       : `background:var(--cafe-light);color:var(--bone);`;
-    const videoUrl = a.video_url || '';
+    const videoUrl = a.video_url || ex.guideUrl || '';
     const guideHtml = videoUrl
       ? `<a class="guide-link" href="${videoUrl}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>운동법 보기</a>`
       : '';
+    const phaseHtml = ex.joint ? `<span class="ex-phase">${ex.joint} · ${ex.phase}</span>` : '';
     li.innerHTML = `
       <span class="exercise-icon" style="${iconStyle}">${a.exercise_key}</span>
       <span class="ex-body">
         <span class="ex-name">${ex.name}</span>
         <span class="ex-reps">목표 ${a.target_reps}${ex.unit} × ${sets}세트</span>
+        ${phaseHtml}
       </span>
       <span class="ex-actions">
         ${done
@@ -373,7 +378,7 @@ function renderExercises() {
       const res = await fetch('/api/start-exercise', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exercise_key: key }),
+        body: JSON.stringify({ exercise_key: key, patient_id: patientId }),
       });
       if (res.ok) {
         btn.textContent = '실행 중...';
@@ -497,11 +502,12 @@ function showCalDayDetail(dayStr, dateObj) {
     const done = !!session;
     const count = anySession ? anySession.final_count : 0;
     const target = a.target_reps;
+    const sets = a.target_sets || 3;
 
     const item = document.createElement('div');
     item.className = 'cal-day-item';
     item.innerHTML = `
-      <span class="cdi-name">${ex.name} (${count}/${target}${ex.unit})</span>
+      <span class="cdi-name">${ex.name} (${count}/${target}${ex.unit} × ${sets}세트)</span>
       <span class="cdi-badge ${done ? 'done' : 'miss'}">${done ? '달성' : '미달성'}</span>
     `;
     list.appendChild(item);

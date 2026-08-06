@@ -236,6 +236,10 @@
   }
   .assign-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #354024; }
   .assign-row label { font-size: 0.9rem; color: #354024; font-weight: 600; }
+  .phase-tag {
+    display: inline-block; font-size: 0.68rem; font-weight: 600; color: var(--honey-600);
+    background: var(--honey-200); border-radius: 999px; padding: 2px 8px; margin-left: 6px;
+  }
   .assign-row .set-input {
     display: flex; align-items: center; gap: 6px;
     font-family: var(--font-stat); font-size: 0.8rem; color: #354024; font-weight: 600;
@@ -363,15 +367,17 @@
 <div class="toast" id="toast"></div>
 
 <script>
+// joint/phase는 재활 단계 분류 참고용 표기다 (무릎/어깨 재활 프로토콜 표 기준).
+// 급성기(최대 보호기) -> 아급성기(중등도 보호기) -> 만성기(최소 보호기) 순으로 강도가 올라간다.
 const EXERCISE_LIBRARY = {
-  "1": { name: "스쿼트", guide: "무릎을 굽혔다 펴세요", unit: "회" },
-  "2": { name: "양팔 원 그리기", guide: "오른팔을 옆으로 뻗고 크게 원을 그리세요", unit: "회" },
-  "3": { name: "벽 짚고 어깨 스트레칭", guide: "벽에 팔을 대고 위아래로 밀어 올리세요", unit: "회" },
-  "4": { name: "만세 자세", guide: "양팔을 머리 위로 쭉 뻗으세요", unit: "회" },
-  "5": { name: "사이드 레그 레이즈", guide: "다리를 옆으로 들어올리세요", unit: "회" },
-  "6": { name: "한 발 서기 균형", guide: "한쪽 발을 들고 최대한 오래 버티세요", unit: "초" },
-  "7": { name: "오버헤드 스쿼트", guide: "팔을 머리 위로 든 채 스쿼트하세요", unit: "회" },
-  "8": { name: "잭점프", guide: "팔다리를 동시에 벌렸다 모으세요", unit: "회" },
+  "1": { name: "스쿼트", guide: "무릎을 굽혔다 펴세요", unit: "회", guideUrl: "https://youtu.be/0YAFlev6AYg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
+  "2": { name: "양팔 원 그리기", guide: "오른팔을 옆으로 뻗고 크게 원을 그리세요", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Pendulum+Exercise+Shoulder+Rehab", joint: "어깨", phase: "급성기(최대 보호기)" },
+  "3": { name: "벽 짚고 어깨 스트레칭", guide: "벽에 팔을 대고 위아래로 밀어 올리세요", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wall+Walk+Shoulder+Rehab", joint: "어깨", phase: "아급성기(중등도 보호기)" },
+  "4": { name: "만세 자세", guide: "양팔을 머리 위로 쭉 뻗으세요", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Wand+Exercise+Shoulder+Physical+Therapy", joint: "어깨", phase: "아급성기(중등도 보호기)" },
+  "5": { name: "사이드 레그 레이즈", guide: "다리를 옆으로 들어올리세요", unit: "회", guideUrl: "https://youtu.be/U4L_6JEv9Jg", joint: "무릎", phase: "아급성기(중등도 보호기)" },
+  "6": { name: "한 발 서기 균형", guide: "한쪽 발을 들고 최대한 오래 버티세요", unit: "초", guideUrl: "", joint: "", phase: "" },
+  "7": { name: "오버헤드 스쿼트", guide: "팔을 머리 위로 든 채 스쿼트하세요", unit: "회", guideUrl: "https://www.youtube.com/results?search_query=Overhead+Press+Shoulder+Rehab", joint: "어깨", phase: "만성기(최소 보호기)" },
+  "8": { name: "잭점프", guide: "팔다리를 동시에 벌렸다 모으세요", unit: "회", guideUrl: "https://youtu.be/5rTFGRGQupI", joint: "무릎", phase: "만성기(최소 보호기)" },
 };
 
 const DOW_NAMES = ['일','월','화','수','목','금','토'];
@@ -657,11 +663,12 @@ function showDayDetail(dayStr, dateObj) {
     const done = !!session;
     const count = anySession ? anySession.final_count : 0;
     const target = a.target_reps;
+    const sets = a.target_sets || 3;
 
     const item = document.createElement('div');
     item.className = 'day-detail-item';
     item.innerHTML = `
-      <span>${ex.name} (${count}/${target}${ex.unit})</span>
+      <span>${ex.name} (${count}/${target}${ex.unit} × ${sets}세트)</span>
       <span class="result-badge ${done ? 'done' : 'miss'}">${done ? '달성' : '미달성'}</span>
     `;
     list.appendChild(item);
@@ -846,6 +853,7 @@ function renderVideoTab() {
     const latest = sessions[0];
     const target = assignments.find(a => a.exercise_key === key);
     const targetReps = target ? target.target_reps : '?';
+    const targetSets = target ? (target.target_sets || 3) : 3;
     const reached = latest && latest.target_reached;
     const count = latest ? latest.final_count : 0;
     const hasVideo = latest && latest.video_path;
@@ -857,7 +865,7 @@ function renderVideoTab() {
       <span class="ve-icon">${key}</span>
       <span class="ve-info">
         <span class="ve-name">${ex.name}</span>
-        <span class="ve-result">${count}/${targetReps}${ex.unit} · ${sessions.length}회 기록</span>
+        <span class="ve-result">${count}/${targetReps}${ex.unit} × ${targetSets}세트 · ${sessions.length}회 기록</span>
       </span>
       <span class="ve-badge ${reached ? 'done' : 'miss'}">${reached ? '달성' : '미달성'}</span>
     `;
@@ -891,12 +899,15 @@ function renderAssignTab() {
     const checked = currentKeys.has(key);
     const reps = currentMap[key] ? currentMap[key].reps : 10;
     const sets = currentMap[key] ? currentMap[key].sets : 3;
-    const url = currentMap[key] ? (currentMap[key].url || '') : '';
+    const url = currentMap[key] ? (currentMap[key].url || ex.guideUrl || '') : (ex.guideUrl || '');
+    const phaseTag = ex.joint
+      ? `<span class="phase-tag">${ex.joint} · ${ex.phase}</span>`
+      : '';
     const row = document.createElement('div');
     row.className = 'assign-row';
     row.innerHTML = `
       <input type="checkbox" id="assign-${key}" data-key="${key}" ${checked ? 'checked' : ''}>
-      <label for="assign-${key}">${key}. ${ex.name}</label>
+      <label for="assign-${key}">${key}. ${ex.name} ${phaseTag}</label>
       <span class="set-input">
         <input type="number" id="reps-${key}" value="${reps}" min="1"> <span>${ex.unit} ×</span>
         <input type="number" id="sets-${key}" value="${sets}" min="1"> <span>세트</span>

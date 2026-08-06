@@ -1,6 +1,6 @@
 # 카카오 챗봇 + 백엔드 마무리 — 브레인스토밍 중간 정리
 
-> **상태: 미완성.** 이 문서는 승인된 최종 스펙이 아니라 브레인스토밍 도중 정리된 결정 사항 기록이다. 사용자가 "다른 LLM으로 이어서 하겠다"며 세션을 종료해서, 마지막 질문(Bedrock 사용 범위)에 대한 답은 없이 마무리됐다. 이어서 작업할 때는 "열린 질문" 섹션부터 확인할 것.
+> **상태: 미완성 (일부 해결).** 이 문서는 승인된 최종 스펙이 아니라 브레인스토밍 도중 정리된 결정 사항 기록이다. 이전 세션에서 마지막 질문(Bedrock 사용 범위)에 대한 답 없이 종료됐으나, 후속 세션에서 (B) 전체 이전으로 확정됨 — 아래 "결정 완료" 섹션 참고. 이어서 작업할 때는 그 섹션의 "다음 단계"부터 진행할 것.
 
 ## 배경 / 왜 이 작업을 하나
 
@@ -77,15 +77,21 @@ Phase 2에서 이미 만든 `chat_logs` 저장 구조(`dashboard/data_store.py`�
 
 **EC2 인스턴스 1대** (Elastic Beanstalk 대안 검토했으나 EC2로 확정) — Flask 단일 프로세스를 systemd로 상시 실행, 카카오 스킬 URL이 HTTPS 필수라 앞단에 리버스 프록시(Nginx 등) 필요할 것으로 예상 (세부 미정).
 
-## 열린 질문 (미해결 — 다음 세션에서 반드시 확인)
+## 결정 완료 (2026-08-06 후속 세션)
 
-**Bedrock을 어디까지 쓸 것인가:**
+**Bedrock 사용 범위: (B) 확정 — LLM 대화 생성까지 전부 Bedrock으로 이전.**
 
-사용자가 AWS Bedrock용 $200 데모 크레딧을 보유하고 있다고 밝힘 ("백엔드 완성되면 Bedrock으로 옮길 거다"라던 기존 로드맵을 앞당길 수 있는 상황). 이에 따라 위 6번(환자 폴더+시맨틱 검색)의 기술 스택을 재검토하게 됐는데, 두 가지 선택지를 제시했고 **사용자가 아직 답하지 않은 채 세션을 종료함:**
+AWS 계정 구조 확인 결과, 이 계정(`769456250598`, alias `axedu03`)은 해커톤 주최 측이 관리하는 AWS Organizations의 멤버 계정이고 결제수단도 주최 측 소유로 확인됨(개인 카드 아님). Bedrock 모델 접근 권한(`converse`, Titan 임베딩)도 실제 호출로 검증 완료.
 
-- **(A) RAG만 Bedrock, 챗봇 대화 생성은 당분간 Groq 유지** — S3(파일 저장) + Bedrock Knowledge Bases(단, 기본 벡터 백엔드인 OpenSearch Serverless는 사용량 없어도 시간당 최소 요금이 계속 나가서 캡스톤 프로젝트처럼 몇 달 켜두면 $200이 금방 소진될 위험 있음 — **더 저렴한 S3 Vectors 백엔드 옵션으로 피할 것을 권장**했음). LLM 대화 생성은 나중에 별도 마이그레이션
-- **(B) 이번에 LLM 대화 생성까지 전부 Bedrock으로 이전** (Groq 폐기) — `/api/chat`, `/api/doctor/chat` 둘 다 Bedrock 모델로 교체, Groq→Bedrock 마이그레이션을 지금 당장 끝내는 것
+결정 근거: 해커톤 심사에서 AWS 서비스 활용도가 중요한 평가 기준일 가능성이 높아, 크레딧 절약보다 "실제 프로덕션 경로에 Bedrock을 쓰고 있다"는 점이 우선한다고 판단. 단, 크레딧이 여러 팀과 공유되는 풀일 수 있으므로 완전히 무시하지는 않고 모델 선택으로 비용을 조절하기로 함.
 
-원래 대비되는 대안(로컬 `sentence-transformers` 임베딩 + `Chroma` 벡터 저장소, API 키/AWS 비용 전혀 없음)도 여전히 유효한 선택지로 남아있음 — Bedrock 크레딧을 안 쓰기로 하면 이쪽으로 갈 수 있음.
+- **챗봇 대화 생성 모델:** `anthropic.claude-haiku-4-5` (inference profile, `us.anthropic.claude-haiku-4-5-...` 형태로 호출). 환자용 "새싹이" 챗봇은 공감 표현이 중요해 한국어 품질을 우선시함 — Nova Lite/Micro보다 비싸지만 Sonnet/Opus보다는 훨씬 저렴한 선에서 절충.
+- **RAG(6번) 임베딩:** `amazon.titan-embed-text-v2:0` (호출 테스트 성공, 저렴).
+- **RAG(6번) 벡터 저장:** Bedrock Knowledge Bases(관리형)는 쓰지 않고, Titan 임베딩 API + **S3 Vectors**를 직접 호출하는 커스텀 RAG로 구현 — Knowledge Bases의 백그라운드 동기화 비용과 OpenSearch Serverless 시간당 최소 요금을 피하기 위함. S3 Vectors는 `us-east-1`에서 접근 가능 확인됨(현재 버킷 0개).
+- **EC2 배포(7번):** `t3.micro`/`t2.micro` 프리티어 사양으로 최소화. 데모 종료 후 인스턴스는 stop(삭제 아님).
 
-**다음 세션에서 이 질문부터 다시 확인하고, 답이 정해지면 6번 섹션의 기술 스택을 확정한 뒤 각 단계(1~6)를 Phase 1/2 때와 같은 방식(브레인스토밍 승인 → `writing-plans`로 상세 계획 → `subagent-driven-development`로 구현)으로 진행하면 된다.**
+**후속 작업(설계 확정에 따라 신규 추가):** Phase 2에서 만든 `dashboard/llm_client.py`(Groq 기반)를 Bedrock(`boto3` + `converse` API) 기반으로 마이그레이션. `generate_reply(system_prompt, user_message) -> str` 시그니처는 유지하므로 호출부(`/api/chat`, `/api/doctor/chat`)는 수정 불필요. `requirements.txt`에서 `groq` 제거, `boto3` 추가. `.env`의 `GROQ_API_KEY` 의존성 제거(AWS 자격증명은 `~/.aws/credentials` 사용). `tests/test_llm_client.py`의 Groq mock을 `boto3` client mock으로 교체. 이 마이그레이션은 별도 계획 문서로 상세화할 것.
+
+**비용 관리:** 크레딧이 주최 측 공유 풀일 가능성이 있어 AWS Budgets로 임계값 알림을 걸어두기로 함(진행 중 — 알림 수신 이메일 확정 필요).
+
+**다음 단계:** 위 결정에 따라 6번(RAG) 기술 스택이 확정됐으니, 1번(웹캠 세션 `patient_id` 누락 버그, AWS 무관)부터 순서대로 각 단계를 Phase 1/2 때와 같은 방식(브레인스토밍 승인 → `writing-plans`로 상세 계획 → `subagent-driven-development`로 구현)으로 진행한다.

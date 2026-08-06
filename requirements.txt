@@ -3,5 +3,5 @@ mediapipe
 numpy
 pytest
 flask
-groq
-python-dotenv
+boto3
+gunicorn

@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -8,7 +9,9 @@ from flask import Flask, jsonify, request, redirect, send_file, send_from_direct
 
 from dashboard.data_store import (
     DEFAULT_STORE_PATH,
+    add_patient,
     append_chat_log,
+    assign_patient_to_doctor,
     authenticate_user,
     get_patient,
     get_patient_assignments,
@@ -18,20 +21,12 @@ from dashboard.data_store import (
     save_assignments,
     save_patient_assignments,
 )
+from dashboard.exercise_library import EXERCISE_NAMES
+from dashboard.hospital_rag import lookup_patient_by_unique_id
+from dashboard.kakao_skill import handle_skill_request
 from dashboard.llm_client import generate_reply
 
-DEMO_PIN = "1234"
 PATIENT_NAME = "홍은결"
-EXERCISE_NAMES = {
-    "1": "스쿼트",
-    "2": "양팔원그리기",
-    "3": "벽스트레칭",
-    "4": "만세자세",
-    "5": "사이드레그레이즈",
-    "6": "한발서기균형",
-    "7": "오버헤드스쿼트",
-    "8": "잭점프",
-}
 DASHBOARD_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(DASHBOARD_DIR)
 MAIN_PY_PATH = os.path.join(PROJECT_ROOT, "main.py")
@@ -43,10 +38,6 @@ stretch_reminder_process = None
 
 app = Flask(__name__)
 app.secret_key = "sesak-care-dev-secret-key-2026"
-
-
-def _today():
-    return date.today().isoformat()
 
 
 def build_recording_filename(exercise_key, session_id, timestamp=None):
@@ -118,38 +109,11 @@ def serve_assets(filepath):
     return send_from_directory(os.path.join(DASHBOARD_DIR, "assets"), filepath)
 
 
-@app.route("/api/assignments", methods=["GET"])
-def get_assignments():
-    store = load_store(STORE_PATH)
-    today = _today()
-    completed_keys = {
-        s["exercise_key"]
-        for s in store["sessions"]
-        if s.get("ended_at", "").startswith(today) and s.get("target_reached")
-    }
-    result = [
-        {**a, "completed": a["exercise_key"] in completed_keys}
-        for a in store["assignments"]
-    ]
-    return jsonify(result)
-
-
-@app.route("/api/assignments", methods=["POST"])
-def post_assignments():
-    assignments = request.get_json()["assignments"]
-    save_assignments(STORE_PATH, assignments)
-    return jsonify({"ok": True})
-
-
-@app.route("/api/verify-pin", methods=["POST"])
-def verify_pin():
-    pin = request.get_json().get("pin")
-    return jsonify({"ok": pin == DEMO_PIN})
-
-
 @app.route("/api/start-exercise", methods=["POST"])
 def start_exercise():
-    exercise_key = request.get_json()["exercise_key"]
+    data = request.get_json()
+    exercise_key = data["exercise_key"]
+    patient_id = data.get("patient_id")
     store = load_store(STORE_PATH)
     assignment = next((a for a in store["assignments"] if a["exercise_key"] == exercise_key), None)
     target_reps = assignment["target_reps"] if assignment else None
@@ -167,6 +131,8 @@ def start_exercise():
     ]
     if target_reps is not None:
         cmd += ["--target-reps", str(target_reps)]
+    if patient_id:
+        cmd += ["--patient-id", patient_id]
 
     subprocess.Popen(cmd, cwd=PROJECT_ROOT)
     return jsonify({"session_id": session_id})
@@ -194,6 +160,57 @@ def list_patients():
     return jsonify(patients)
 
 
+@app.route("/api/hospital-lookup/<unique_id>", methods=["GET"])
+def hospital_lookup(unique_id):
+    """병원 정보(가짜 EMR/S3 Vectors RAG)에서 고유 ID로 환자 정보를 조회한다.
+
+    환자 등록 화면에서 주치의가 고유 ID를 입력하면 이름/나이/진단명을 자동완성하는 데 쓴다.
+    """
+    user = session.get("user")
+    if not user or user["role"] != "doctor":
+        return jsonify({"error": "forbidden"}), 403
+
+    try:
+        result = lookup_patient_by_unique_id(unique_id)
+    except Exception:
+        app.logger.exception("hospital lookup failed")
+        return jsonify({"error": "lookup_unavailable"}), 503
+
+    if result is None:
+        return jsonify({"error": "not found"}), 404
+    return jsonify(result)
+
+
+@app.route("/api/patients", methods=["POST"])
+def register_patient():
+    """신규 환자를 등록한다. id와 registration_number는 동일한 5자리 고유번호로 발급된다."""
+    user = session.get("user")
+    if not user or user["role"] != "doctor":
+        return jsonify({"error": "forbidden"}), 403
+
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+
+    age = data.get("age")
+    diagnosis = (data.get("diagnosis") or "").strip()
+    joint = data.get("joint")
+
+    patient = add_patient(STORE_PATH, name, age, diagnosis, joint)
+    assign_patient_to_doctor(STORE_PATH, user["username"], patient["id"])
+
+    # 세션에 캐시된 patient_ids도 갱신해서 이번 요청부터 바로 목록에 보이게 한다.
+    # dict를 in-place로 mutate하면 Flask 세션이 변경을 감지하지 못할 수 있으므로
+    # session["user"] 전체를 새 dict로 재할당한다.
+    patient_ids = list(user.get("patient_ids") or [])
+    if patient["id"] not in patient_ids:
+        patient_ids.append(patient["id"])
+    session["user"] = {**user, "patient_ids": patient_ids}
+
+    return jsonify(patient), 201
+
+
 @app.route("/api/patients/<patient_id>", methods=["GET"])
 def get_patient_detail(patient_id):
     patient = get_patient(STORE_PATH, patient_id)
@@ -204,7 +221,7 @@ def get_patient_detail(patient_id):
 
 @app.route("/api/patients/<patient_id>/assignments", methods=["GET"])
 def get_patient_assignments_api(patient_id):
-    today = _today()
+    today = date.today().isoformat()
     assignments = get_patient_assignments(STORE_PATH, patient_id)
     sessions = get_patient_sessions(STORE_PATH, patient_id)
     completed_keys = {
@@ -480,6 +497,20 @@ def stretch_reminder_stop():
         stretch_reminder_process.terminate()
     stretch_reminder_process = None
     return jsonify({"running": False})
+
+
+@app.route("/kakao/skill", methods=["POST"])
+def kakao_skill():
+    payload = request.get_json(silent=True) or {}
+    if os.environ.get("KAKAO_DEBUG_LOG"):
+        try:
+            debug_path = os.path.join(PROJECT_ROOT, "kakao_debug_log.jsonl")
+            with open(debug_path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        except Exception:
+            app.logger.exception("failed to write kakao debug log")
+    response = handle_skill_request(STORE_PATH, payload)
+    return jsonify(response)
 
 
 @app.route("/api/doctor/patients-summary", methods=["GET"])
